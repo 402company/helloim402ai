@@ -15,8 +15,6 @@ class ToolCard extends StatefulWidget {
 }
 
 class _ToolCardState extends State<ToolCard> {
-  bool _open = false;
-
   String get _target {
     final raw = widget.msg.argsJson;
     if (raw == null || raw.isEmpty) return '';
@@ -131,7 +129,6 @@ class _ToolCardState extends State<ToolCard> {
                 ),
             ],
           ),
-          onExpansionChanged: (v) => setState(() => _open = v),
           children: [
             if (m.text.isNotEmpty)
               SelectableText(
