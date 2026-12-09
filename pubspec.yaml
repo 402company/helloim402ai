@@ -17,6 +17,9 @@ dependencies:
   image_picker: ^1.2.4
   # v13 (AGP 9 / Kotlin bawaan Flutter) — v8 gagal compileSdk 36, v11 masih pakai KGP lama
   file_picker: ^13.6.1
+  # Kreator: putar MP3 ElevenLabs + TTS bawaan HP (id-ID) tanpa API key
+  audioplayers: ^6.8.1
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:

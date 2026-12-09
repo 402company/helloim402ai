@@ -1,6 +1,14 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
 
+import '../services/settings_store.dart';
 import '../services/workspace_service.dart';
 import '../widgets/anim.dart';
 
@@ -12,8 +20,13 @@ import '../widgets/anim.dart';
 /// atau disimpan sebagai file .md di workspace.
 class CreatorScreen extends StatefulWidget {
   final WorkspaceService workspace;
+  final SettingsStore settings;
 
-  const CreatorScreen({super.key, required this.workspace});
+  const CreatorScreen({
+    super.key,
+    required this.workspace,
+    required this.settings,
+  });
 
   @override
   State<CreatorScreen> createState() => _CreatorScreenState();
@@ -22,6 +35,15 @@ class CreatorScreen extends StatefulWidget {
 class _CreatorScreenState extends State<CreatorScreen> {
   final _idea = TextEditingController();
   final _character = TextEditingController();
+  final _narration = TextEditingController();
+  late final TextEditingController _elKey;
+  late final TextEditingController _elVoice;
+  String _elModel = 'eleven_multilingual_v2';
+  bool _generatingVoice = false;
+  Uint8List? _lastAudio;
+  String? _lastAudioRel;
+  AudioPlayer? _player;
+  FlutterTts? _tts;
 
   String _style = 'Anime';
   String _genre = 'Komedi';
@@ -59,12 +81,15 @@ class _CreatorScreenState extends State<CreatorScreen> {
   static const _modes = [
     'Paket Lengkap',
     'Script + Storyboard',
+    'Konsep Narasi + Naskah VO',
     'Prompt Video per Scene',
     'Prompt Gambar per Scene',
     'Voiceover + Subtitle SRT',
     'Judul, Hook, Caption & Hashtag',
     'Character Bible',
     'Prompt Thumbnail',
+    'Clipper — Cari Momen Viral',
+    'Clipper — Script Clip 30-60 Detik',
   ];
   static const _promptLangs = [
     'Prompt Inggris, Script Indonesia',
@@ -72,9 +97,131 @@ class _CreatorScreenState extends State<CreatorScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _elKey = TextEditingController(text: widget.settings.s.elevenLabsApiKey);
+    _elVoice = TextEditingController(text: widget.settings.s.elevenLabsVoiceId);
+    _elModel = widget.settings.s.elevenLabsModel;
+  }
+
+  void _persistEl() {
+    final s = widget.settings.s;
+    s.elevenLabsApiKey = _elKey.text.trim();
+    s.elevenLabsVoiceId = _elVoice.text.trim();
+    s.elevenLabsModel = _elModel;
+    widget.settings.save();
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// Render narasi pakai ElevenLabs API -> file MP3 di workspace.
+  /// Gratisan tanpa key: tombol TTS HP bisa langsung bunyi (suara bawaan HP).
+  Future<void> _generateVoice() async {
+    final text = _narration.text.trim();
+    if (text.isEmpty) {
+      _toast('Isi teks narasi dulu (atau bikin konsep narasi di atas).');
+      return;
+    }
+    final key = _elKey.text.trim();
+    final voiceId = _elVoice.text.trim();
+    if (key.isEmpty) {
+      _toast(
+        'Isi ElevenLabs API Key dulu (elevenlabs.io), atau pakai tombol TTS HP.',
+      );
+      return;
+    }
+    if (voiceId.isEmpty) {
+      _toast('Isi Voice ID ElevenLabs dulu.');
+      return;
+    }
+    _persistEl();
+    setState(() => _generatingVoice = true);
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('https://api.elevenlabs.io/v1/text-to-speech/$voiceId'),
+            headers: {
+              'xi-api-key': key,
+              'Content-Type': 'application/json',
+              'Accept': 'audio/mpeg',
+            },
+            body: jsonEncode({
+              'model_id': _elModel,
+              'text': text,
+              'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75},
+            }),
+          )
+          .timeout(const Duration(seconds: 120));
+      if (resp.statusCode != 200) {
+        final snippet = resp.body.length > 220
+            ? resp.body.substring(0, 220)
+            : resp.body;
+        _toast('ElevenLabs gagal (${resp.statusCode}): $snippet');
+        return;
+      }
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final rel = await widget.workspace.importBytes(
+        'voice-$stamp.mp3',
+        resp.bodyBytes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _lastAudio = resp.bodyBytes;
+        _lastAudioRel = rel;
+      });
+      _toast('MP3 narasi jadi: $rel (tab Workspace)');
+    } catch (e) {
+      _toast('Gagal generate suara: $e');
+    } finally {
+      if (mounted) setState(() => _generatingVoice = false);
+    }
+  }
+
+  Future<void> _playLast() async {
+    final bytes = _lastAudio;
+    if (bytes == null) {
+      _toast('Belum ada MP3. Tekan "Buat MP3" dulu.');
+      return;
+    }
+    _player ??= AudioPlayer();
+    await _player!.stop();
+    await _player!.play(BytesSource(bytes));
+  }
+
+  Future<void> _stopAll() async {
+    await _player?.stop();
+    await _tts?.stop();
+  }
+
+  /// TTS bawaan HP (Bahasa Indonesia) — tanpa API key, tanpa file MP3.
+  Future<void> _speakDevice() async {
+    final text = _narration.text.trim();
+    if (text.isEmpty) {
+      _toast('Isi teks narasi dulu.');
+      return;
+    }
+    _tts ??= FlutterTts();
+    await _tts!.stop();
+    await _tts!.setLanguage('id-ID');
+    await _tts!.setSpeechRate(0.5);
+    await _tts!.setPitch(1.0);
+    await _tts!.speak(text);
+  }
+
+  @override
   void dispose() {
     _idea.dispose();
     _character.dispose();
+    _narration.dispose();
+    _elKey.dispose();
+    _elVoice.dispose();
+    final p = _player;
+    if (p != null) unawaited(p.dispose());
+    final t = _tts;
+    if (t != null) t.stop();
     super.dispose();
   }
 
@@ -82,7 +229,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
     final idea = _idea.text.trim();
     final character = _character.text.trim();
     final dur = _duration.round();
-    final n = _scenes.round();
+    final sceneCount = _scenes.round();
     final english = _promptLang.startsWith('Prompt Inggris');
 
     final common =
@@ -93,7 +240,7 @@ KONTEKS PRODUKSI
 - Gaya visual: $_style
 - Genre: $_genre
 - Rasio frame: $_ratio
-- Target durasi: ~$dur detik, dibagi $_scenes scene
+- Target durasi: ~$dur detik, dibagi $sceneCount scene
 - Bahasa: ${english ? 'script/dialog/voiceover Bahasa Indonesia; PROMPT video & gambar dalam Bahasa Inggris (siap paste ke generator AI)' : 'seluruh output Bahasa Indonesia'}
 - ATURAN KONSISTENSI: deskripsi karakter utama (wajah, rambut, outfit, aksesoris) HARUS ditulis sama persis di setiap scene dan tidak berubah. Sebutkan juga style keywords yang sama di semua prompt.
 ''';
@@ -120,7 +267,7 @@ Total durasi harus ≈ $dur detik. Dialog AJAK PENONTON penasaran (hook kuat di 
       case 'Prompt Video per Scene':
         body =
             '''
-TUGAS: Buat prompt video SIAP PASTE untuk generator AI video (Kling / Runway / Pika / Hailuo / Luma), $_scenes scene.
+TUGAS: Buat prompt video SIAP PASTE untuk generator AI video (Kling / Runway / Pika / Hailuo / Luma), $sceneCount scene.
 
 Untuk SETIAP scene tulis:
 1. **Prompt (Bahasa Inggris, 1 paragraf):** subjek + aksi + ekspresi emosi + lokasi & waktu + pencahayaan + gaya visual $_style + motion kamera (mis. slow zoom-in, camera pan left, tracking shot) + rasio $_ratio.
@@ -133,7 +280,7 @@ Buat prompt saling nyambung (ending scene N = awal scene N+1).
       case 'Prompt Gambar per Scene':
         body =
             '''
-TUGAS: Buat prompt GAMBAR per scene (untuk Midjourney / DALL·E / Flux / Leonardo), $_scenes gambar.
+TUGAS: Buat prompt GAMBAR per scene (untuk Midjourney / DALL·E / Flux / Leonardo), $sceneCount gambar.
 
 Untuk SETIAP scene tulis:
 1. **Prompt Bahasa Inggris lengkap:** karakter utama (deskripsi sama persis tiap scene) + aksi & ekspresi + lokasi + lighting + gaya $_style + detail sinematik (lens/angle) + --ar ${'9:16'.contains(_ratio) ? '9:16' : (_ratio.startsWith('16') ? '16:9' : (_ratio.startsWith('4') ? '4:5' : '1:1'))}.
@@ -191,6 +338,46 @@ TUGAS: Buat prompt thumbnail yang nendang.
 Buat 3 variasi konsep thumbnail yang berbeda.
 ''';
         break;
+      case 'Konsep Narasi + Naskah VO':
+        body =
+            '''
+TUGAS: Buat KONSEP NARASI + naskah voiceover siap rekaman/TTS.
+
+1. KONSEP NARASI:
+- Hook pembuka (1 kalimat, bikin lanjut nonton)
+- Alur: pembuka → isi → klimaks → penutup + CTA
+- Gaya narasi: storytelling / komedi / dokumenter serius (pilih 1, jelaskan alasannya)
+- Emosi yang mau dibangun per bagian
+
+2. NASKAH VOICEOVER final per scene (Bahasa Indonesia, natural dibaca keras, total ≈ $dur detik):
+| Scene | Teks VO | Petunjuk intonasi & jeda |
+
+3. Versi PENDEK 15 detik untuk teaser/trailer.
+Setelah naskah jadi, saya akan render suaranya pakai ElevenLabs.
+''';
+        break;
+      case 'Clipper — Cari Momen Viral':
+        body = '''
+TUGAS: Kamu CLIPPER profesional. Saya kasih transkrip video panjang (tanya saya dulu transkripnya kalau belum ada).
+
+1. TEMUKAN 10 calon clip paling berpeluang viral. Format tabel:
+| # | Timestamp mulai–selesai | Kalimat hook (persis dari transkrip) | Kenapa momen ini kuat (emosi/konflik/plot-twist/relate) | Judul clip |
+2. Untuk Top 3 clip: caption posting + 15 hashtag + saran teks overlay besar di layar.
+3. Urutkan dari yang PALING viral dulu. Jangan ambil momen datar/transisi.
+Target klip: mandiri (orang yang belum nonton video panjangnya tetap paham & ketagihan), durasi 20-60 detik.
+''';
+        break;
+      case 'Clipper — Script Clip 30-60 Detik':
+        body = '''
+TUGAS: Ubah bagian transkrip yang saya kasih menjadi SCRIPT CLIP mandiri 30-60 detik (tanya transkripnya dulu kalau belum ada).
+
+1. COLD OPEN: kalimat pertama = hook terkuat, tanpa intro/perkenalan.
+2. SCRIPT per detik (tabel): Waktu | Audio (ucapan persis) | Teks di layar | B-roll/visual pendukung.
+3. SUBTITLE per baris (maks 42 karakter/baris, siap CapCut).
+4. Ending LOOP: kalimat penutup nyambung balik ke hook di awal.
+5. Judul clip + caption + 15 hashtag.
+''';
+        break;
       default: // Paket Lengkap
         body =
             '''
@@ -198,7 +385,7 @@ TUGAS: Buat PAKET PRODUKSI LENGKAP animasi AI ini, pakai struktur berikut:
 
 ## A. SCRIPT (tabel)
 | Scene | Durasi (dtk) | Visual | Dialog / Voiceover | Musik / SFX |
-Total ≈ $dur detik, $_scenes scene.
+Total ≈ $dur detik, $sceneCount scene.
 
 ## B. STORYBOARD
 Per scene: deskripsi gambar kunci + gerakan kamera.
@@ -396,6 +583,111 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
                 DropdownMenuItem(value: l, child: Text(l)),
             ],
             onChanged: (v) => setState(() => _promptLang = v ?? _promptLang),
+          ),
+          _sectionTitle('🎙️ Narasi AI — ElevenLabs (suara asli MP3)'),
+          TextField(
+            controller: _elKey,
+            obscureText: true,
+            onChanged: (_) => _persistEl(),
+            decoration: const InputDecoration(
+              labelText: 'ElevenLabs API Key',
+              hintText: 'sk_... dari elevenlabs.io (gratis ada kuotanya)',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _elVoice,
+            onChanged: (_) => _persistEl(),
+            decoration: const InputDecoration(
+              labelText: 'Voice ID',
+              hintText: 'cth: 21m00Tcm4TlvDq8ikWAM (Rachel)',
+            ),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _elModel,
+            decoration: const InputDecoration(labelText: 'Model ElevenLabs'),
+            items: const [
+              DropdownMenuItem(
+                value: 'eleven_multilingual_v2',
+                child: Text('Multilingual v2 (paling stabil, Indo OK)'),
+              ),
+              DropdownMenuItem(
+                value: 'eleven_flash_v2_5',
+                child: Text('Flash v2.5 (cepat & hemat kuota)'),
+              ),
+              DropdownMenuItem(
+                value: 'eleven_turbo_v2_5',
+                child: Text('Turbo v2.5 (cepat, kualitas menengah)'),
+              ),
+            ],
+            onChanged: (v) => setState(() {
+              _elModel = v ?? _elModel;
+              _persistEl();
+            }),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _narration,
+            minLines: 3,
+            maxLines: 8,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Teks Narasi (edit bebas di sini)',
+              hintText:
+                  'Tempel naskah voiceover dari AI, atau ketik sendiri...',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _generatingVoice ? null : _generateVoice,
+                  icon: _generatingVoice
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.record_voice_over_rounded, size: 18),
+                  label: Text(_generatingVoice ? 'Merender...' : 'Buat MP3'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _lastAudio == null ? null : _playLast,
+                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                label: const Text('Putar'),
+              ),
+              IconButton(
+                tooltip: 'Stop',
+                onPressed: _stopAll,
+                icon: const Icon(Icons.stop_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _speakDevice,
+              icon: const Icon(Icons.volume_up_rounded, size: 18),
+              label: const Text('Coba langsung: TTS HP (tanpa API key)'),
+            ),
+          ),
+          if (_lastAudioRel != null)
+            Text(
+              'MP3 terakhir: $_lastAudioRel',
+              style: TextStyle(fontSize: 12, color: scheme.outline),
+            ),
+          Text(
+            'API key & Voice ID dari elevenlabs.io → Settings. Kuota gratis ada; teks panjang = kuota cepat habis, jadi render per scene saja.',
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.45,
+              color: scheme.outline,
+            ),
           ),
           _sectionTitle('Preview Prompt (tersusun otomatis)'),
           Container(

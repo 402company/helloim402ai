@@ -387,6 +387,7 @@ class ChatScreenState extends State<ChatScreen> {
           if (_pendingImages.isNotEmpty || _pendingFiles.isNotEmpty)
             _attachmentBar(ctrl),
           Expanded(child: _messageList(ctrl)),
+          _modeToggle(),
           _composer(ctrl),
         ],
       ),
@@ -532,12 +533,61 @@ class ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// Sakelar Mode Agent (coding) vs Mode Kreator (animasi AI + clipper).
+  Widget _modeToggle() {
+    final creator = widget.settings.s.creatorMode;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: SegmentedButton<String>(
+        showSelectedIcon: false,
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        segments: const [
+          ButtonSegment(
+            value: 'agent',
+            icon: Icon(Icons.build_rounded, size: 16),
+            label: Text('Mode Agent', style: TextStyle(fontSize: 12.5)),
+          ),
+          ButtonSegment(
+            value: 'kreator',
+            icon: Icon(Icons.movie_rounded, size: 16),
+            label: Text('Mode Kreator', style: TextStyle(fontSize: 12.5)),
+          ),
+        ],
+        selected: {creator ? 'kreator' : 'agent'},
+        onSelectionChanged: (sel) async {
+          widget.settings.s.creatorMode = sel.first == 'kreator';
+          await widget.settings.save();
+          if (!mounted) return;
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                widget.settings.s.creatorMode
+                    ? 'Mode Kreator: animasi AI + clipper aktif, tools file dibatasi ke output kreator.'
+                    : 'Mode Agent: coding dengan tools file lengkap.',
+              ),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _emptyState() {
-    final suggestions = [
-      'Buat project contoh',
-      'Jelaskan cara kerja file',
-      'Cari bug di kode saya',
-    ];
+    final creator = widget.settings.s.creatorMode;
+    final suggestions = creator
+        ? [
+            'Buatkan script animasi 60 detik soal kucing oren',
+            'Prompt video Kling per scene buat cerita horor kos',
+            'Cari 10 clip viral dari transkrip podcast ini',
+          ]
+        : [
+            'Buat project contoh',
+            'Jelaskan cara kerja file',
+            'Cari bug di kode saya',
+          ];
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -584,13 +634,20 @@ class ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Tanya apa saja soal coding',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+              Text(
+                creator
+                    ? 'Kita bikin animasi / clip apa hari ini?'
+                    : 'Tanya apa saja soal coding',
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
-                'AI bisa membaca, menulis, dan mengedit file di workspace kamu.\nAktifkan Mode Rencana (ikon checklist) kalau mau AI bikin rencana dulu.',
+                creator
+                    ? 'Mode Kreator: script, storyboard, prompt video AI,\nnarasi ElevenLabs, sampai cari clip viral dari video panjang.'
+                    : 'AI bisa membaca, menulis, dan mengedit file di workspace kamu.\nAktifkan Mode Rencana (ikon checklist) kalau mau AI bikin rencana dulu.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.5,

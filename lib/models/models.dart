@@ -349,8 +349,12 @@ You work on files inside the user's workspace using the provided tools.
   int maxSteps;
   bool autoApprove;
   bool planMode;
+  bool creatorMode;
   bool darkMode;
   bool onboarded;
+  String elevenLabsApiKey;
+  String elevenLabsVoiceId;
+  String elevenLabsModel;
   List<TemplateItem> templates;
   List<LogEntry> logs;
 
@@ -366,8 +370,12 @@ You work on files inside the user's workspace using the provided tools.
     this.maxSteps = 25,
     this.autoApprove = false,
     this.planMode = false,
+    this.creatorMode = false,
     this.darkMode = true,
     this.onboarded = false,
+    this.elevenLabsApiKey = '',
+    this.elevenLabsVoiceId = '21m00Tcm4TlvDq8ikWAM',
+    this.elevenLabsModel = 'eleven_multilingual_v2',
     List<TemplateItem>? templates,
     List<LogEntry>? logs,
   }) : templates = templates ?? defaultTemplates(),
@@ -408,16 +416,38 @@ You work on files inside the user's workspace using the provided tools.
       title: '🔥 Judul & Caption Viral',
       prompt: 'Buatkan 5 hook 3 detik pertama, 5 judul, caption TikTok + YouTube Shorts, dan 15 hashtag untuk video animasi bertema: ',
     ),
+    TemplateItem(
+      title: '🎙️ Konsep Narasi',
+      prompt: 'Buatkan konsep narasi + naskah voiceover Bahasa Indonesia (hook kuat, alur, penutup + CTA) untuk konten bertema: ',
+    ),
+    TemplateItem(
+      title: '✂️ Cari Momen Viral (Clipper)',
+      prompt: 'Dari transkrip video panjang berikut, temukan 10 calon clip paling viral. Untuk tiap clip: rentang timestamp, kalimat hook, kenapa momen ini kuat, judul clip, caption + hashtag, dan saran ending loop. Transkrip: ',
+    ),
+    TemplateItem(
+      title: '✂️ Script Clip 30-60 Detik',
+      prompt: 'Ubah bagian transkrip berikut jadi script clip mandiri 30-60 detik: cold-open hook di detik pertama, subtitle per baris, teks di layar, dan CTA di akhir: ',
+    ),
   ];
+
+  /// Blok instruksi Mode Kreator (animasi AI + clipper), ditambah ke prompt.
+  static const creatorPrompt = '''
+CREATOR MODE ACTIVE: You are an AI animation content director and clipper for TikTok / Reels / Shorts.
+- Animation: produce scripts, storyboards, per-scene image/video prompts (prompts in English, dialog/voiceover in Indonesian), voiceover lines, SRT subtitles, titles, captions and hashtags. Keep character descriptions word-for-word identical across scenes.
+- Clipper: when given a transcript or long-video content, find the most viral-worthy moments: give clip candidates with timestamp ranges, the hook line, emotion, standalone clip title, caption, hashtags and a loop-friendly ending. Rewrite segments into cold-open 30-60s clip scripts when asked.
+- File tools: create/read files only for creator outputs (kreator/ folder: scripts, prompts, SRT, clip notes). Do not edit unrelated code files unless the user explicitly asks.''';
 
   /// System prompt efektif.
   /// - Tanpa Batasan ON  : hanya system prompt milik user (boleh kosong).
-  /// - Tanpa Batasan OFF : prompt default aplikasi + tambahan dari user.
+  /// - Tanpa Batasan OFF : prompt default aplikasi + tambahan dari user,
+  ///   plus blok Mode Kreator kalau creatorMode aktif.
   String get effectiveSystemPrompt {
     final u = systemPrompt.trim();
     if (unrestricted) return u;
-    if (u.isEmpty) return defaultPrompt;
-    return '$defaultPrompt\n\nAdditional instructions from the user:\n$u';
+    final base = u.isEmpty
+        ? defaultPrompt
+        : '$defaultPrompt\n\nAdditional instructions from the user:\n$u';
+    return creatorMode ? '$base\n\n$creatorPrompt' : base;
   }
 
   Map<String, dynamic> toJson() => {
@@ -432,6 +462,10 @@ You work on files inside the user's workspace using the provided tools.
     'maxSteps': maxSteps,
     'autoApprove': autoApprove,
     'planMode': planMode,
+    'creatorMode': creatorMode,
+    'elevenLabsApiKey': elevenLabsApiKey,
+    'elevenLabsVoiceId': elevenLabsVoiceId,
+    'elevenLabsModel': elevenLabsModel,
     'darkMode': darkMode,
     'onboarded': onboarded,
     'templates': templates.map((e) => e.toJson()).toList(),
@@ -450,6 +484,12 @@ You work on files inside the user's workspace using the provided tools.
     maxSteps: (j['maxSteps'] as num?)?.toInt() ?? 25,
     autoApprove: j['autoApprove'] as bool? ?? false,
     planMode: j['planMode'] as bool? ?? false,
+    creatorMode: j['creatorMode'] as bool? ?? false,
+    elevenLabsApiKey: j['elevenLabsApiKey'] as String? ?? '',
+    elevenLabsVoiceId:
+        j['elevenLabsVoiceId'] as String? ?? '21m00Tcm4TlvDq8ikWAM',
+    elevenLabsModel:
+        j['elevenLabsModel'] as String? ?? 'eleven_multilingual_v2',
     darkMode: j['darkMode'] as bool? ?? true,
     onboarded: j['onboarded'] as bool? ?? false,
     templates:

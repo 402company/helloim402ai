@@ -215,6 +215,11 @@ class ChatController extends ChangeNotifier {
     buf.writeln(
       'Workspace: all file paths are relative to this app\'s workspace root. Use the provided tools to read and modify files.',
     );
+    if (settings.s.creatorMode) {
+      buf.writeln(
+        'MODE KREATOR: fokus konten (animasi AI & clipper). Tools file hanya untuk output kreator (folder kreator/): script, prompt, SRT, catatan clip. Jangan edit file kode proyek kecuali diminta eksplisit.',
+      );
+    }
     if (settings.s.planMode && !session.planApproved) {
       buf.writeln(
         'PLAN MODE ACTIVE: before any file modification you MUST first call propose_plan with a clear step-by-step plan and wait for user approval. Do not call write_file, edit_file or delete_file before the plan is approved.',

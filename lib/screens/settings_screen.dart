@@ -409,6 +409,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
+                      'Mode Kreator (default)',
+                      style: TextStyle(fontSize: 14),
+                    ),
+                    subtitle: const Text(
+                      'ON = chat langsung mode kreator (animasi AI + clipper): prompt sutradara dan tools file terbatas ke output kreator. Bisa diganti kapan saja dari sakelar Agent/Kreator di layar chat.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: s.creatorMode,
+                    onChanged: (v) {
+                      s.creatorMode = v;
+                      widget.settings.save();
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
                       'Tema gelap',
                       style: TextStyle(fontSize: 14),
                     ),

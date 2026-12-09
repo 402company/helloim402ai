@@ -40,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
             sessions: widget.sessions,
             workspace: widget.workspace,
           ),
-          CreatorScreen(workspace: widget.workspace),
+          CreatorScreen(workspace: widget.workspace, settings: widget.settings),
           WorkspaceScreen(workspace: widget.workspace),
           SessionsScreen(
             sessions: widget.sessions,
