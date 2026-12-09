@@ -235,6 +235,67 @@ class ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _showMentionSheet() async {
+    final entries = await widget.workspace.list('');
+    if (!mounted) return;
+    final files = entries.where((e) => !e.isDir).toList();
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: files.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('Workspace masih kosong.'),
+              )
+            : ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(8),
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'Sisip File (@)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  for (final f in files)
+                    ListTile(
+                      leading: const Icon(Icons.insert_drive_file_outlined),
+                      title: Text(
+                        '@${f.relPath}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        final ins = '@${f.relPath} ';
+                        final sel = _textCtrl.selection;
+                        final start = sel.start < 0
+                            ? _textCtrl.text.length
+                            : sel.start;
+                        final end = sel.end < 0
+                            ? _textCtrl.text.length
+                            : sel.end;
+                        _textCtrl.text = _textCtrl.text.replaceRange(
+                          start,
+                          end,
+                          ins,
+                        );
+                        _textCtrl.selection = TextSelection.collapsed(
+                          offset: start + ins.length,
+                        );
+                        setState(() {});
+                      },
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
   void _showTemplateSheet() {
     final templates = widget.settings.s.templates;
     if (templates.isEmpty) {
@@ -315,6 +376,14 @@ class ChatScreenState extends State<ChatScreen> {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.alternate_email_rounded),
+              title: const Text('Sisip file workspace (@)'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showMentionSheet();
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.bolt_rounded),
               title: const Text('Template perintah'),
               onTap: () {
@@ -386,6 +455,7 @@ class ChatScreenState extends State<ChatScreen> {
         children: [
           if (_pendingImages.isNotEmpty || _pendingFiles.isNotEmpty)
             _attachmentBar(ctrl),
+          _contextBar(ctrl),
           Expanded(child: _messageList(ctrl)),
           _modeToggle(),
           _composer(ctrl),
@@ -452,6 +522,81 @@ class ChatScreenState extends State<ChatScreen> {
                 onDeleted: () => setState(() => _pendingFiles.remove(f)),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  /// Indikator context window: estimasi token sesi vs batas model.
+  Widget _contextBar(ChatController ctrl) {
+    final msgs = ctrl.session.messages;
+    if (msgs.isEmpty) return const SizedBox.shrink();
+    var chars = 0;
+    for (final m in msgs) {
+      chars += m.text.length;
+    }
+    final est = (chars / 4).round();
+    final limit = widget.settings.s.contextLimit;
+    if (limit <= 0) return const SizedBox.shrink();
+    final pct = (est / limit).clamp(0.0, 1.0);
+    final scheme = Theme.of(context).colorScheme;
+    final color = pct < 0.5
+        ? scheme.primary
+        : pct < 0.8
+        ? Colors.orange
+        : scheme.error;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 4, 6, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Context ±${(est / 1000).toStringAsFixed(1)}k / ${(limit / 1000).round()}k (${(pct * 100).round()}%)',
+                style: TextStyle(fontSize: 10.5, color: scheme.outline),
+              ),
+              const Spacer(),
+              if (msgs.length >= 8)
+                TextButton.icon(
+                  onPressed: ctrl.running
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Meringkas sesi...'),
+                              duration: Duration(seconds: 30),
+                            ),
+                          );
+                          await ctrl.summarizeSession();
+                          messenger.hideCurrentSnackBar();
+                          if (mounted) {
+                            messenger.showSnackBar(
+                              const SnackBar(content: Text('Sesi diringkas.')),
+                            );
+                          }
+                        },
+                  icon: const Icon(Icons.compress_rounded, size: 14),
+                  label: const Text(
+                    'Ringkas',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+            ],
+          ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 4,
+              color: color,
+              backgroundColor: color.withValues(alpha: 0.15),
+            ),
+          ),
         ],
       ),
     );

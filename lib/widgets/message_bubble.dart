@@ -256,6 +256,9 @@ class MessageBubble extends StatelessWidget {
 
   Widget _buildAssistant(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final cost = msg.usage == null
+        ? null
+        : ctrl.settings.s.costRupiah(msg.usage!);
     final text = msg.text;
     final empty = text.trim().isEmpty;
 
@@ -364,7 +367,7 @@ class MessageBubble extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      '${msg.usage != null ? '↑ ${msg.usage!.input} · ↓ ${msg.usage!.output} token · ' : ''}${_fmtTime(msg.time)}',
+                      '${msg.usage != null ? '↑ ${msg.usage!.input} · ↓ ${msg.usage!.output} token${cost != null ? ' · ~Rp${cost < 1 ? cost.toStringAsFixed(2) : cost.toStringAsFixed(0)}' : ''} · ' : ''}${_fmtTime(msg.time)}',
                       style: TextStyle(fontSize: 10.5, color: scheme.outline),
                     ),
                   ),

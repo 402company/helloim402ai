@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:archive/archive.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 
@@ -44,6 +46,12 @@ class _CreatorScreenState extends State<CreatorScreen> {
   String? _lastAudioRel;
   AudioPlayer? _player;
   FlutterTts? _tts;
+  final _transcript = TextEditingController();
+  String _tab = 'studio';
+  bool _transcribing = false;
+  bool _generatingImage = false;
+  String _bibleText = '';
+  Uint8List? _imageBytes;
 
   String _style = 'Anime';
   String _genre = 'Komedi';
@@ -88,6 +96,8 @@ class _CreatorScreenState extends State<CreatorScreen> {
     'Judul, Hook, Caption & Hashtag',
     'Character Bible',
     'Prompt Thumbnail',
+    'Kalender Konten 7/30 Hari',
+    'Analisis Performa & Hook',
     'Clipper — Cari Momen Viral',
     'Clipper — Script Clip 30-60 Detik',
   ];
@@ -102,6 +112,221 @@ class _CreatorScreenState extends State<CreatorScreen> {
     _elKey = TextEditingController(text: widget.settings.s.elevenLabsApiKey);
     _elVoice = TextEditingController(text: widget.settings.s.elevenLabsVoiceId);
     _elModel = widget.settings.s.elevenLabsModel;
+    unawaited(_loadBible());
+  }
+
+  Future<void> _loadBible({bool toast = false}) async {
+    try {
+      if (await widget.workspace.exists('kreator/character-bible.md')) {
+        final c = await widget.workspace.read('kreator/character-bible.md');
+        if (mounted) setState(() => _bibleText = c);
+        if (toast) _toast('Character Bible dimuat ke semua prompt.');
+      } else if (toast) {
+        _toast('Belum ada bible. Isi Karakter Utama lalu Simpan Bible.');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveBible() async {
+    final text = _character.text.trim();
+    if (text.isEmpty) {
+      _toast('Isi dulu deskripsi karakter utamanya.');
+      return;
+    }
+    try {
+      await widget.workspace.write(
+        'kreator/character-bible.md',
+        '# Character Bible\n\n$text',
+      );
+      setState(() => _bibleText = text);
+      _toast('Bible disimpan — otomatis ikut di semua prompt.');
+    } catch (e) {
+      _toast('Gagal simpan bible: $e');
+    }
+  }
+
+  Future<void> _saveTranscript() async {
+    final text = _transcript.text.trim();
+    if (text.isEmpty) {
+      _toast('Transkrip masih kosong.');
+      return;
+    }
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    try {
+      await widget.workspace.write('kreator/transkrip-$stamp.txt', text);
+      _toast('Transkrip disimpan ke workspace.');
+    } catch (e) {
+      _toast('Gagal menyimpan: $e');
+    }
+  }
+
+  String _endpoint(String suffix) {
+    final base = widget.settings.s.baseUrl.trim().replaceAll(
+      RegExp(r'/+$'),
+      '',
+    );
+    if (base.endsWith('/v1')) return '$base$suffix';
+    return '$base/v1$suffix';
+  }
+
+  /// Transkrip video/audio pakai endpoint Whisper provider user
+  /// (model diatur di Pengaturan > Model Tambahan, default whisper-1).
+  Future<void> _transcribeVideo() async {
+    if (_transcribing) return;
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const [
+        'mp4',
+        'mov',
+        'mkv',
+        'webm',
+        'mp3',
+        'wav',
+        'm4a',
+        'aac',
+        'ogg',
+      ],
+    );
+    if (result == null || result.files.isEmpty) return;
+    final f = result.files.first;
+    setState(() => _transcribing = true);
+    try {
+      final s = widget.settings.s;
+      final bytes = await f.readAsBytes();
+      final req = http.MultipartRequest(
+        'POST',
+        Uri.parse(_endpoint('/audio/transcriptions')),
+      );
+      if (s.apiKey.trim().isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer ${s.apiKey.trim()}';
+      }
+      req.fields['model'] = s.sttModel;
+      req.fields['response_format'] = 'json';
+      req.files.add(
+        http.MultipartFile.fromBytes('file', bytes, filename: f.name),
+      );
+      final streamed = await req.send().timeout(const Duration(seconds: 300));
+      final body = await streamed.stream.bytesToString();
+      if (streamed.statusCode != 200) {
+        throw Exception('HTTP ${streamed.statusCode}: $body');
+      }
+      final decoded = jsonDecode(body);
+      final text = decoded is Map ? '${decoded['text'] ?? ''}' : body;
+      if (text.trim().isEmpty) throw Exception('Transkrip kosong dari server');
+      _transcript.text = text;
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      await widget.workspace.write('kreator/transkrip-$stamp.txt', text);
+      if (!mounted) return;
+      setState(() {});
+      _toast('Transkrip jadi (${text.length} karakter) — siap di-clip!');
+    } catch (e) {
+      _toast('Transkrip gagal: $e');
+    } finally {
+      if (mounted) setState(() => _transcribing = false);
+    }
+  }
+
+  /// Buat 1 gambar frame pakai endpoint images provider user.
+  Future<void> _generateImage() async {
+    if (_generatingImage) return;
+    final s = widget.settings.s;
+    if (s.baseUrl.trim().isEmpty) {
+      _toast('Isi Base URL dulu di Pengaturan.');
+      return;
+    }
+    setState(() => _generatingImage = true);
+    try {
+      final size = _ratio.startsWith('9:')
+          ? '1024x1792'
+          : _ratio.startsWith('16:')
+          ? '1792x1024'
+          : _ratio.startsWith('4:')
+          ? '1024x1280'
+          : '1024x1024';
+      final prompt =
+          '${_character.text.trim()} ${_idea.text.trim()} '
+          'style: $_style, genre: $_genre, cinematic lighting, '
+          'consistent character design, high detail';
+      final resp = await http
+          .post(
+            Uri.parse(_endpoint('/images/generations')),
+            headers: {
+              'Content-Type': 'application/json',
+              if (s.apiKey.trim().isNotEmpty)
+                'Authorization': 'Bearer ${s.apiKey.trim()}',
+            },
+            body: jsonEncode({
+              'model': s.imageModel,
+              'prompt': prompt,
+              'n': 1,
+              'size': size,
+            }),
+          )
+          .timeout(const Duration(seconds: 180));
+      if (resp.statusCode != 200) {
+        throw Exception('HTTP ${resp.statusCode}: ${resp.body}');
+      }
+      final decoded = jsonDecode(resp.body);
+      final data = decoded is Map ? decoded['data'] : null;
+      if (data is! List || data.isEmpty) {
+        throw Exception('Server tidak mengirim gambar');
+      }
+      final first = data.first as Map;
+      Uint8List bytes;
+      if (first['b64_json'] != null) {
+        bytes = base64Decode('${first['b64_json']}');
+      } else if (first['url'] != null) {
+        final imgResp = await http.get(Uri.parse('${first['url']}'));
+        bytes = imgResp.bodyBytes;
+      } else {
+        throw Exception('Format gambar tidak dikenal');
+      }
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final rel = await widget.workspace.importBytes('frame-$stamp.png', bytes);
+      if (!mounted) return;
+      setState(() => _imageBytes = bytes);
+      _toast('Gambar jadi: $rel');
+    } catch (e) {
+      _toast('Buat gambar gagal: $e');
+    } finally {
+      if (mounted) setState(() => _generatingImage = false);
+    }
+  }
+
+  /// Export paket kreator (prompt + narasi + transkrip + bible) ke 1 ZIP.
+  Future<void> _exportZip() async {
+    try {
+      final archive = Archive();
+      void add(String name, String content) {
+        final bytes = utf8.encode(content);
+        archive.addFile(ArchiveFile(name, bytes.length, bytes));
+      }
+
+      add('prompt.md', _buildPrompt());
+      add('narasi.txt', _narration.text);
+      add(
+        'info-proyek.txt',
+        'Ide: ${_idea.text}\nGaya: $_style\nGenre: $_genre\n'
+            'Rasio: $_ratio\nDurasi: ${_duration.round()} detik\n'
+            'Scene: ${_scenes.round()}\nMode: $_mode\n',
+      );
+      if (_transcript.text.trim().isNotEmpty) {
+        add('transkrip.txt', _transcript.text);
+      }
+      if (_bibleText.trim().isNotEmpty) {
+        add('character-bible.md', _bibleText);
+      }
+      final encoded = ZipEncoder().encode(archive);
+      if (encoded == null) throw Exception('Gagal membuat ZIP');
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final rel = await widget.workspace.importBytes(
+        'paket-kreator-$stamp.zip',
+        encoded,
+      );
+      _toast('Paket ZIP disimpan: $rel');
+    } catch (e) {
+      _toast('Export ZIP gagal: $e');
+    }
   }
 
   void _persistEl() {
@@ -216,6 +441,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
     _idea.dispose();
     _character.dispose();
     _narration.dispose();
+    _transcript.dispose();
     _elKey.dispose();
     _elVoice.dispose();
     final p = _player;
@@ -247,6 +473,13 @@ KONTEKS PRODUKSI
 
     const negative = '''
 Negative prompt universal (tulis di setiap prompt): blurry, low quality, deformed hands, extra fingers, extra limbs, morphing face, inconsistent character, changing outfit, watermark, text, logo, distorted mouth''';
+    final bibleBlock = _bibleText.trim().isEmpty
+        ? ''
+        : '\nCHARACTER BIBLE (pakai persis, jangan diubah):\n${_bibleText.trim()}\n';
+    final clipExtra =
+        (_mode.startsWith('Clipper') && _transcript.text.trim().isNotEmpty)
+        ? '\n\nTRANSKRIP:\n${_transcript.text.trim()}'
+        : '';
 
     String body;
     switch (_mode) {
@@ -356,6 +589,26 @@ TUGAS: Buat KONSEP NARASI + naskah voiceover siap rekaman/TTS.
 Setelah naskah jadi, saya akan render suaranya pakai ElevenLabs.
 ''';
         break;
+      case 'Kalender Konten 7/30 Hari':
+        body =
+            '''
+TUGAS: Buat kalender konten dari ide ini.
+
+1. RENCANA 7 HARI (tabel): Hari | Judul | Hook 3 detik | Format (animasi/clip) | Jam posting saran.
+2. VERSI 30 HARI: ulangi pola yang menang, variasikan tema. Tandai hari untuk: konten utama, clip dari konten lama, konten interaksi (tanya penonton).
+Tema akun: ${idea.isEmpty ? '(tanya saya dulu niche/tema akunnya)' : idea}
+''';
+        break;
+      case 'Analisis Performa & Hook':
+        body = '''
+TUGAS: Analisis performa konten saya (tanya data views/like/komentar per video kalau belum saya kasih).
+
+1. Tabel ranking video teratas + pola hook yang menang.
+2. Hook lemah yang harus dihindari (dari data).
+3. 10 ide video lanjutan berdasarkan pola pemenang.
+4. Skor hook untuk judul yang saya usulkan (kalau ada).
+''';
+        break;
       case 'Clipper — Cari Momen Viral':
         body = '''
 TUGAS: Kamu CLIPPER profesional. Saya kasih transkrip video panjang (tanya saya dulu transkripnya kalau belum ada).
@@ -406,7 +659,7 @@ Naskah VO per scene + subtitle format SRT lengkap.
 Kamu adalah sutradara + penulis skenario animasi AI pendek bergaya kreator konten viral (ritme cepat ala video animasi TikTok/Shorts).
 
 $common
-$body
+$body$clipExtra$bibleBlock
 MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum lanjut.
 ''';
   }
@@ -470,269 +723,460 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final prompt = _buildPrompt();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kreator Animasi AI', style: TextStyle(fontSize: 16)),
         actions: const [SizedBox(width: 4)],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      body: Column(
         children: [
-          SlideFadeIn(
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary,
-                    Color.lerp(scheme.primary, scheme.tertiary, 0.5) ??
-                        scheme.primary,
-                  ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'studio',
+                  icon: Icon(Icons.movie_rounded, size: 17),
+                  label: Text('Studio'),
                 ),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.movie_creation_rounded,
-                    color: Colors.white,
-                    size: 34,
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Dari ide → script → storyboard → prompt video AI → voiceover → posting. Gaya kreator animasi viral, tinggal paste.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _sectionTitle('1. Ide Cerita'),
-          TextField(
-            controller: _idea,
-            minLines: 2,
-            maxLines: 5,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'cth: Kucing oren yang takut air dipaksa nyebrang sungai buat pulang kampung...',
-            ),
-          ),
-          _sectionTitle('2. Karakter Utama'),
-          TextField(
-            controller: _character,
-            minLines: 1,
-            maxLines: 3,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'cth: Milo, kucing oren gemuk 3 tahun, mata hijau, kalung merah ada lonceng...',
-            ),
-          ),
-          _sectionTitle('3. Gaya Visual'),
-          _chipGroup(_style, _styles, (v) => _style = v),
-          _sectionTitle('4. Genre'),
-          _chipGroup(_genre, _genres, (v) => _genre = v),
-          _sectionTitle('5. Rasio Frame'),
-          _chipGroup(_ratio, _ratios, (v) => _ratio = v),
-          _sectionTitle('6. Durasi & Jumlah Scene'),
-          Text(
-            'Durasi ≈ ${_duration.round()} detik · ${_scenes.round()} scene',
-            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-          ),
-          Slider(
-            value: _duration,
-            min: 15,
-            max: 300,
-            divisions: 19,
-            label: '${_duration.round()} dtk',
-            onChanged: (v) => setState(() => _duration = v),
-          ),
-          Slider(
-            value: _scenes,
-            min: 3,
-            max: 25,
-            divisions: 22,
-            label: '${_scenes.round()} scene',
-            onChanged: (v) => setState(() => _scenes = v),
-          ),
-          _sectionTitle('7. Mau Dibuatin Apa?'),
-          DropdownButtonFormField<String>(
-            value: _mode,
-            decoration: const InputDecoration(labelText: 'Mode output'),
-            items: [
-              for (final m in _modes)
-                DropdownMenuItem(value: m, child: Text(m)),
-            ],
-            onChanged: (v) => setState(() => _mode = v ?? _mode),
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            value: _promptLang,
-            decoration: const InputDecoration(labelText: 'Bahasa prompt'),
-            items: [
-              for (final l in _promptLangs)
-                DropdownMenuItem(value: l, child: Text(l)),
-            ],
-            onChanged: (v) => setState(() => _promptLang = v ?? _promptLang),
-          ),
-          _sectionTitle('🎙️ Narasi AI — ElevenLabs (suara asli MP3)'),
-          TextField(
-            controller: _elKey,
-            obscureText: true,
-            onChanged: (_) => _persistEl(),
-            decoration: const InputDecoration(
-              labelText: 'ElevenLabs API Key',
-              hintText: 'sk_... dari elevenlabs.io (gratis ada kuotanya)',
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _elVoice,
-            onChanged: (_) => _persistEl(),
-            decoration: const InputDecoration(
-              labelText: 'Voice ID',
-              hintText: 'cth: 21m00Tcm4TlvDq8ikWAM (Rachel)',
-            ),
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            value: _elModel,
-            decoration: const InputDecoration(labelText: 'Model ElevenLabs'),
-            items: const [
-              DropdownMenuItem(
-                value: 'eleven_multilingual_v2',
-                child: Text('Multilingual v2 (paling stabil, Indo OK)'),
-              ),
-              DropdownMenuItem(
-                value: 'eleven_flash_v2_5',
-                child: Text('Flash v2.5 (cepat & hemat kuota)'),
-              ),
-              DropdownMenuItem(
-                value: 'eleven_turbo_v2_5',
-                child: Text('Turbo v2.5 (cepat, kualitas menengah)'),
-              ),
-            ],
-            onChanged: (v) => setState(() {
-              _elModel = v ?? _elModel;
-              _persistEl();
-            }),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _narration,
-            minLines: 3,
-            maxLines: 8,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Teks Narasi (edit bebas di sini)',
-              hintText:
-                  'Tempel naskah voiceover dari AI, atau ketik sendiri...',
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _generatingVoice ? null : _generateVoice,
-                  icon: _generatingVoice
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.record_voice_over_rounded, size: 18),
-                  label: Text(_generatingVoice ? 'Merender...' : 'Buat MP3'),
+                ButtonSegment(
+                  value: 'narasi',
+                  icon: Icon(Icons.record_voice_over_rounded, size: 17),
+                  label: Text('Narasi'),
                 ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _lastAudio == null ? null : _playLast,
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('Putar'),
-              ),
-              IconButton(
-                tooltip: 'Stop',
-                onPressed: _stopAll,
-                icon: const Icon(Icons.stop_rounded),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _speakDevice,
-              icon: const Icon(Icons.volume_up_rounded, size: 18),
-              label: const Text('Coba langsung: TTS HP (tanpa API key)'),
-            ),
-          ),
-          if (_lastAudioRel != null)
-            Text(
-              'MP3 terakhir: $_lastAudioRel',
-              style: TextStyle(fontSize: 12, color: scheme.outline),
-            ),
-          Text(
-            'API key & Voice ID dari elevenlabs.io → Settings. Kuota gratis ada; teks panjang = kuota cepat habis, jadi render per scene saja.',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.45,
-              color: scheme.outline,
-            ),
-          ),
-          _sectionTitle('Preview Prompt (tersusun otomatis)'),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-            child: SelectableText(
-              prompt,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11.5,
-                height: 1.45,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _copyPrompt,
-                  icon: const Icon(Icons.copy_rounded, size: 18),
-                  label: const Text('Salin Prompt'),
+                ButtonSegment(
+                  value: 'clipper',
+                  icon: Icon(Icons.content_cut_rounded, size: 17),
+                  label: Text('Clipper'),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _savePrompt,
-                  icon: const Icon(Icons.save_alt_rounded, size: 18),
-                  label: const Text('Simpan .md'),
-                ),
-              ),
-            ],
+              ],
+              selected: {_tab},
+              onSelectionChanged: (s) => setState(() => _tab = s.first),
+            ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            'Cara pakai: salin prompt → paste ke chat 402Company (model mana pun) → hasilkan script & prompt tiap scene → paste prompt-nya ke generator video favoritmu (Kling/Runway/Hailuo/dll).',
-            style: TextStyle(fontSize: 12, height: 1.5, color: scheme.outline),
+          Expanded(
+            child: _tab == 'narasi'
+                ? _narasiTab()
+                : _tab == 'clipper'
+                ? _clipperTab()
+                : _studioTab(),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _studioTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      children: [
+        SlideFadeIn(
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.primary,
+                  Color.lerp(scheme.primary, scheme.tertiary, 0.5) ??
+                      scheme.primary,
+                ],
+              ),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.movie_creation_rounded,
+                  color: Colors.white,
+                  size: 34,
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Dari ide → script → storyboard → prompt video AI → voiceover → posting. Gaya kreator animasi viral, tinggal paste.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        _sectionTitle('1. Ide Cerita'),
+        TextField(
+          controller: _idea,
+          minLines: 2,
+          maxLines: 5,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: 'cth: Kucing oren yang takut air dipaksa nyebrang sungai buat pulang kampung...',
+          ),
+        ),
+        _sectionTitle('2. Karakter Utama'),
+        TextField(
+          controller: _character,
+          minLines: 1,
+          maxLines: 3,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: 'cth: Milo, kucing oren gemuk 3 tahun, mata hijau, kalung merah ada lonceng...',
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _saveBible,
+                icon: const Icon(Icons.bookmark_added_rounded, size: 17),
+                label: const Text('Simpan Character Bible'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _loadBible(toast: true),
+                icon: const Icon(Icons.folder_open_rounded, size: 17),
+                label: const Text('Muat Bible'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _sectionTitle('3. Gaya Visual'),
+        _chipGroup(_style, _styles, (v) => _style = v),
+        _sectionTitle('4. Genre'),
+        _chipGroup(_genre, _genres, (v) => _genre = v),
+        _sectionTitle('5. Rasio Frame'),
+        _chipGroup(_ratio, _ratios, (v) => _ratio = v),
+        _sectionTitle('6. Durasi & Jumlah Scene'),
+        Text(
+          'Durasi ≈ ${_duration.round()} detik · ${_scenes.round()} scene',
+          style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+        ),
+        Slider(
+          value: _duration,
+          min: 15,
+          max: 300,
+          divisions: 19,
+          label: '${_duration.round()} dtk',
+          onChanged: (v) => setState(() => _duration = v),
+        ),
+        Slider(
+          value: _scenes,
+          min: 3,
+          max: 25,
+          divisions: 22,
+          label: '${_scenes.round()} scene',
+          onChanged: (v) => setState(() => _scenes = v),
+        ),
+        _sectionTitle('7. Mau Dibuatin Apa?'),
+        DropdownButtonFormField<String>(
+          value: _mode,
+          decoration: const InputDecoration(labelText: 'Mode output'),
+          items: [
+            for (final m in _modes) DropdownMenuItem(value: m, child: Text(m)),
+          ],
+          onChanged: (v) => setState(() => _mode = v ?? _mode),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          value: _promptLang,
+          decoration: const InputDecoration(labelText: 'Bahasa prompt'),
+          items: [
+            for (final l in _promptLangs)
+              DropdownMenuItem(value: l, child: Text(l)),
+          ],
+          onChanged: (v) => setState(() => _promptLang = v ?? _promptLang),
+        ),
+        _sectionTitle('Preview Prompt (tersusun otomatis)'),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: SelectableText(
+            prompt,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11.5,
+              height: 1.45,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _copyPrompt,
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: const Text('Salin Prompt'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _savePrompt,
+                icon: const Icon(Icons.save_alt_rounded, size: 18),
+                label: const Text('Simpan .md'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _generatingImage ? null : _generateImage,
+                icon: _generatingImage
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.image_rounded, size: 18),
+                label: Text(
+                  _generatingImage ? 'Merender...' : 'Buat Gambar Frame',
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _exportZip,
+                icon: const Icon(Icons.archive_rounded, size: 18),
+                label: const Text('Export ZIP'),
+              ),
+            ),
+          ],
+        ),
+        if (_imageBytes != null) ...[
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.memory(
+              _imageBytes!,
+              height: 200,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text(
+          'Cara pakai: salin prompt → paste ke chat 402Company (model mana pun) → hasilkan script & prompt tiap scene → paste prompt-nya ke generator video favoritmu (Kling/Runway/Hailuo/dll).',
+          style: TextStyle(fontSize: 12, height: 1.5, color: scheme.outline),
+        ),
+      ],
+    );
+  }
+
+  Widget _narasiTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      children: [
+        _sectionTitle('🎙️ Narasi AI — ElevenLabs (suara asli MP3)'),
+        TextField(
+          controller: _elKey,
+          obscureText: true,
+          onChanged: (_) => _persistEl(),
+          decoration: const InputDecoration(
+            labelText: 'ElevenLabs API Key',
+            hintText: 'sk_... dari elevenlabs.io (gratis ada kuotanya)',
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _elVoice,
+          onChanged: (_) => _persistEl(),
+          decoration: const InputDecoration(
+            labelText: 'Voice ID',
+            hintText: 'cth: 21m00Tcm4TlvDq8ikWAM (Rachel)',
+          ),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          value: _elModel,
+          decoration: const InputDecoration(labelText: 'Model ElevenLabs'),
+          items: const [
+            DropdownMenuItem(
+              value: 'eleven_multilingual_v2',
+              child: Text('Multilingual v2 (paling stabil, Indo OK)'),
+            ),
+            DropdownMenuItem(
+              value: 'eleven_flash_v2_5',
+              child: Text('Flash v2.5 (cepat & hemat kuota)'),
+            ),
+            DropdownMenuItem(
+              value: 'eleven_turbo_v2_5',
+              child: Text('Turbo v2.5 (cepat, kualitas menengah)'),
+            ),
+          ],
+          onChanged: (v) => setState(() {
+            _elModel = v ?? _elModel;
+            _persistEl();
+          }),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _narration,
+          minLines: 3,
+          maxLines: 8,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Teks Narasi (edit bebas di sini)',
+            hintText: 'Tempel naskah voiceover dari AI, atau ketik sendiri...',
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _generatingVoice ? null : _generateVoice,
+                icon: _generatingVoice
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.record_voice_over_rounded, size: 18),
+                label: Text(_generatingVoice ? 'Merender...' : 'Buat MP3'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _lastAudio == null ? null : _playLast,
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: const Text('Putar'),
+            ),
+            IconButton(
+              tooltip: 'Stop',
+              onPressed: _stopAll,
+              icon: const Icon(Icons.stop_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _speakDevice,
+            icon: const Icon(Icons.volume_up_rounded, size: 18),
+            label: const Text('Coba langsung: TTS HP (tanpa API key)'),
+          ),
+        ),
+        if (_lastAudioRel != null)
+          Text(
+            'MP3 terakhir: $_lastAudioRel',
+            style: TextStyle(fontSize: 12, color: scheme.outline),
+          ),
+        Text(
+          'API key & Voice ID dari elevenlabs.io → Settings. Kuota gratis ada; teks panjang = kuota cepat habis, jadi render per scene saja.',
+          style: TextStyle(fontSize: 11.5, height: 1.45, color: scheme.outline),
+        ),
+      ],
+    );
+  }
+
+  Widget _clipperTab() {
+    final scheme = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                scheme.primary,
+                Color.lerp(scheme.primary, scheme.tertiary, 0.5) ??
+                    scheme.primary,
+              ],
+            ),
+          ),
+          child: const Text(
+            'Alur clipper: transkrip video panjang (otomatis pakai Whisper, atau tempel manual) → AI cari momen viral per timestamp → ubah jadi script clip 30-60 detik.',
+            style: TextStyle(color: Colors.white, fontSize: 13, height: 1.45),
+          ),
+        ),
+        _sectionTitle('Transkrip (video/podcast/stream)'),
+        TextField(
+          controller: _transcript,
+          minLines: 6,
+          maxLines: 14,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            hintText: 'Tempel transkrip di sini, atau transkrip otomatis dari file video/audio...',
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _transcribing ? null : _transcribeVideo,
+                icon: _transcribing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.subtitles_rounded, size: 18),
+                label: Text(
+                  _transcribing ? 'Mentranskrip...' : 'Transkrip Video/Audio',
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _saveTranscript,
+                icon: const Icon(Icons.save_alt_rounded, size: 18),
+                label: const Text('Simpan Transkrip'),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          'Transkrip otomatis pakai model di Pengaturan > Model Tambahan (default whisper-1) lewat Base URL provider kamu.',
+          style: TextStyle(fontSize: 11.5, height: 1.45, color: scheme.outline),
+        ),
+        _sectionTitle('Eksekusi Clipper'),
+        FilledButton.icon(
+          onPressed: () {
+            setState(() => _mode = 'Clipper — Cari Momen Viral');
+            _copyPrompt();
+          },
+          icon: const Icon(Icons.content_cut_rounded, size: 18),
+          label: const Text('Salin Prompt: Cari 10 Momen Viral'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () {
+            setState(() => _mode = 'Clipper — Script Clip 30-60 Detik');
+            _copyPrompt();
+          },
+          icon: const Icon(Icons.movie_rounded, size: 18),
+          label: const Text('Salin Prompt: Script Clip 30-60 Detik'),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Setelah salin: paste ke chat dengan Mode Kreator aktif. Transkrip yang kamu isi di sini otomatis ikut nempel di prompt clipper.',
+          style: TextStyle(fontSize: 12, height: 1.5, color: scheme.outline),
+        ),
+      ],
     );
   }
 }

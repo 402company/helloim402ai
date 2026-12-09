@@ -326,6 +326,39 @@ class LogEntry {
   );
 }
 
+/// Satu profil provider (preset koneksi buatan user, bisa banyak).
+class ProviderProfile {
+  String name;
+  String baseUrl;
+  String apiKey;
+  String model;
+  String apiMode;
+
+  ProviderProfile({
+    required this.name,
+    this.baseUrl = '',
+    this.apiKey = '',
+    this.model = '',
+    this.apiMode = 'openai',
+  });
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'baseUrl': baseUrl,
+    'apiKey': apiKey,
+    'model': model,
+    'apiMode': apiMode,
+  };
+
+  factory ProviderProfile.fromJson(Map<String, dynamic> j) => ProviderProfile(
+    name: j['name'] as String? ?? 'Profil',
+    baseUrl: j['baseUrl'] as String? ?? '',
+    apiKey: j['apiKey'] as String? ?? '',
+    model: j['model'] as String? ?? '',
+    apiMode: j['apiMode'] as String? ?? 'openai',
+  );
+}
+
 /// Pengaturan lengkap aplikasi.
 class AppSettings {
   static const defaultPrompt =
@@ -355,6 +388,19 @@ You work on files inside the user's workspace using the provided tools.
   String elevenLabsApiKey;
   String elevenLabsVoiceId;
   String elevenLabsModel;
+  List<ProviderProfile> profiles;
+  int activeProfile;
+  String fallbackModel;
+  double priceInputPer1M;
+  double priceOutputPer1M;
+  int contextLimit;
+  int themeSeed;
+  bool amoled;
+  double chatFontScale;
+  String appPin;
+  String mcpUrl;
+  String sttModel;
+  String imageModel;
   List<TemplateItem> templates;
   List<LogEntry> logs;
 
@@ -376,9 +422,23 @@ You work on files inside the user's workspace using the provided tools.
     this.elevenLabsApiKey = '',
     this.elevenLabsVoiceId = '21m00Tcm4TlvDq8ikWAM',
     this.elevenLabsModel = 'eleven_multilingual_v2',
+    List<ProviderProfile>? profiles,
+    this.activeProfile = -1,
+    this.fallbackModel = '',
+    this.priceInputPer1M = 0,
+    this.priceOutputPer1M = 0,
+    this.contextLimit = 128000,
+    this.themeSeed = 0xFF4F7CFF,
+    this.amoled = false,
+    this.chatFontScale = 1.0,
+    this.appPin = '',
+    this.mcpUrl = '',
+    this.sttModel = 'whisper-1',
+    this.imageModel = 'dall-e-3',
     List<TemplateItem>? templates,
     List<LogEntry>? logs,
-  }) : templates = templates ?? defaultTemplates(),
+  }) : profiles = profiles ?? <ProviderProfile>[],
+       templates = templates ?? defaultTemplates(),
        logs = logs ?? <LogEntry>[];
 
   static List<TemplateItem> defaultTemplates() => [
@@ -450,6 +510,33 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
     return creatorMode ? '$base\n\n$creatorPrompt' : base;
   }
 
+  /// Terapkan profil provider terpilih ke field koneksi aktif.
+  void applyProfile(int i) {
+    if (i < 0 || i >= profiles.length) return;
+    final p = profiles[i];
+    baseUrl = p.baseUrl;
+    apiKey = p.apiKey;
+    model = p.model;
+    apiMode = p.apiMode;
+    activeProfile = i;
+  }
+
+  /// Simpan field koneksi saat ini ke profil aktif (kalau ada).
+  void saveToActiveProfile() {
+    if (activeProfile < 0 || activeProfile >= profiles.length) return;
+    final p = profiles[activeProfile];
+    p.baseUrl = baseUrl;
+    p.apiKey = apiKey;
+    p.model = model;
+    p.apiMode = apiMode;
+  }
+
+  /// Estimasi biaya satu pemakaian token (Rp), null kalau harga belum diisi.
+  double? costRupiah(UsageData u) {
+    if (priceInputPer1M <= 0 && priceOutputPer1M <= 0) return null;
+    return (u.input * priceInputPer1M + u.output * priceOutputPer1M) / 1000000;
+  }
+
   Map<String, dynamic> toJson() => {
     'apiMode': apiMode,
     'baseUrl': baseUrl,
@@ -466,6 +553,19 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
     'elevenLabsApiKey': elevenLabsApiKey,
     'elevenLabsVoiceId': elevenLabsVoiceId,
     'elevenLabsModel': elevenLabsModel,
+    'profiles': profiles.map((e) => e.toJson()).toList(),
+    'activeProfile': activeProfile,
+    'fallbackModel': fallbackModel,
+    'priceInputPer1M': priceInputPer1M,
+    'priceOutputPer1M': priceOutputPer1M,
+    'contextLimit': contextLimit,
+    'themeSeed': themeSeed,
+    'amoled': amoled,
+    'chatFontScale': chatFontScale,
+    'appPin': appPin,
+    'mcpUrl': mcpUrl,
+    'sttModel': sttModel,
+    'imageModel': imageModel,
     'darkMode': darkMode,
     'onboarded': onboarded,
     'templates': templates.map((e) => e.toJson()).toList(),
@@ -490,6 +590,22 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
         j['elevenLabsVoiceId'] as String? ?? '21m00Tcm4TlvDq8ikWAM',
     elevenLabsModel:
         j['elevenLabsModel'] as String? ?? 'eleven_multilingual_v2',
+    profiles: (j['profiles'] as List?)
+        ?.whereType<Map<String, dynamic>>()
+        .map(ProviderProfile.fromJson)
+        .toList(),
+    activeProfile: (j['activeProfile'] as num?)?.toInt() ?? -1,
+    fallbackModel: j['fallbackModel'] as String? ?? '',
+    priceInputPer1M: (j['priceInputPer1M'] as num?)?.toDouble() ?? 0,
+    priceOutputPer1M: (j['priceOutputPer1M'] as num?)?.toDouble() ?? 0,
+    contextLimit: (j['contextLimit'] as num?)?.toInt() ?? 128000,
+    themeSeed: (j['themeSeed'] as num?)?.toInt() ?? 0xFF4F7CFF,
+    amoled: j['amoled'] as bool? ?? false,
+    chatFontScale: (j['chatFontScale'] as num?)?.toDouble() ?? 1.0,
+    appPin: j['appPin'] as String? ?? '',
+    mcpUrl: j['mcpUrl'] as String? ?? '',
+    sttModel: j['sttModel'] as String? ?? 'whisper-1',
+    imageModel: j['imageModel'] as String? ?? 'dall-e-3',
     darkMode: j['darkMode'] as bool? ?? true,
     onboarded: j['onboarded'] as bool? ?? false,
     templates:

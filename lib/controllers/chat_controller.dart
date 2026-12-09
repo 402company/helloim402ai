@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import '../models/models.dart';
 import '../services/ai_service.dart';
 import '../services/diff.dart';
+import '../services/mcp_service.dart';
+import '../services/notification_service.dart';
 import '../services/protocol.dart';
 import '../services/session_store.dart';
 import '../services/settings_store.dart';
@@ -118,7 +120,63 @@ class ChatController extends ChangeNotifier {
 
   // ---------- Loop agent ----------
 
-  Future<void> _run() async {
+  Future<bool> _tryFallback(bool alreadyTried) async {
+    if (alreadyTried || _stop || _disposed) return false;
+    final fb = settings.s.fallbackModel.trim();
+    if (fb.isEmpty || fb == settings.s.model) return false;
+    settings.s.model = fb;
+    await settings.save();
+    return true;
+  }
+
+  /// Ringkas bagian awal sesi: pesan lama diganti satu pesan ringkasan,
+  /// 6 pesan terakhir dipertahankan. Dipakai saat context hampir penuh.
+  Future<void> summarizeSession() async {
+    if (running || session.messages.length < 8) return;
+    final keep = session.messages.sublist(session.messages.length - 6);
+    final older = session.messages.sublist(0, session.messages.length - 6);
+    var transcript = older.map((m) => '[${m.role}] ${m.text}').join('\n');
+    if (transcript.length > 24000) {
+      transcript = transcript.substring(0, 24000);
+    }
+    final client = http.Client();
+    final buf = StringBuffer();
+    try {
+      final mode = apiModeFromString(settings.s.apiMode);
+      final promptMsg = ChatMessage.user(
+        text:
+            'Ringkas percakapan berikut menjadi catatan padat (fakta penting, keputusan, nama file, tugas yang belum selesai) dalam Bahasa Indonesia:\n\n$transcript',
+      );
+      final msgs = mode == ApiMode.anthropic
+          ? buildAnthropicMessages([promptMsg])
+          : buildOpenAiMessages([promptMsg], _systemPrompt());
+      await ai.streamChat(
+        settings: settings.s,
+        system: 'Kamu peringkasm percakapan yang akurat dan padat.',
+        messages: msgs,
+        tools: const [],
+        client: client,
+        sink: ToolEventSink(onText: buf.write),
+      );
+    } finally {
+      try {
+        client.close();
+      } catch (_) {}
+    }
+    final summary = buf.toString().trim();
+    if (summary.isEmpty) return;
+    final summaryMsg = ChatMessage.assistant()
+      ..text = '📝 Ringkasan sesi (otomatis):\n\n$summary';
+    session.messages
+      ..clear()
+      ..add(summaryMsg)
+      ..addAll(keep);
+    session.updatedAt = DateTime.now();
+    await sessions.save(session);
+    notifyListeners();
+  }
+
+  Future<void> _run({bool fallbackRetry = false}) async {
     running = true;
     _stop = false;
     notifyListeners();
@@ -147,35 +205,72 @@ class ChatController extends ChangeNotifier {
           final reqMessages = mode == ApiMode.anthropic
               ? buildAnthropicMessages(session.messages)
               : buildOpenAiMessages(session.messages, system);
-          final tools = buildTools(settings.s, includePlan: includePlan);
+          var tools = buildTools(settings.s, includePlan: includePlan);
+          // MCP (opsional): tambahkan tool eksternal dari server user.
+          if (settings.s.mcpUrl.trim().isNotEmpty) {
+            try {
+              final mcpTools = await McpService(settings.s.mcpUrl.trim())
+                  .fetchToolSchemas(settings.s.apiMode);
+              tools = [...tools, ...mcpTools];
+            } catch (_) {
+              // Server MCP tidak wajib; gagal ambil skema -> lanjut tanpa MCP.
+            }
+          }
 
-          await ai.streamChat(
-            settings: settings.s,
-            system: system,
-            messages: reqMessages,
-            tools: tools,
-            client: client,
-            sink: ToolEventSink(
-              onText: (t) {
-                if (_stop || _disposed) return;
-                assistant.text += t;
-                _throttledNotify();
-              },
-              onToolDone: (p) {
-                assistant.proposals.add(p);
-                notifyListeners();
-              },
-              onUsage: (u) {
-                assistant.usage = u;
-                notifyListeners();
-              },
-            ),
-          );
+          // Retry otomatis 2x untuk error sesaat (socket/server sibuk),
+          // HANYA kalau belum ada teks/tool yang keluar (biar tidak dobel).
+          var attempt = 0;
+          while (true) {
+            try {
+              await ai.streamChat(
+                settings: settings.s,
+                system: system,
+                messages: reqMessages,
+                tools: tools,
+                client: client,
+                sink: ToolEventSink(
+                  onText: (t) {
+                    if (_stop || _disposed) return;
+                    assistant.text += t;
+                    _throttledNotify();
+                  },
+                  onToolDone: (p) {
+                    assistant.proposals.add(p);
+                    notifyListeners();
+                  },
+                  onUsage: (u) {
+                    assistant.usage = u;
+                    notifyListeners();
+                  },
+                ),
+              );
+              break;
+            } catch (e) {
+              attempt++;
+              if (_stop ||
+                  attempt >= 3 ||
+                  assistant.text.isNotEmpty ||
+                  assistant.proposals.isNotEmpty) {
+                rethrow;
+              }
+              await Future<void>.delayed(Duration(seconds: attempt));
+            }
+          }
 
           if (_stop) break;
           if (assistant.proposals.isEmpty) break;
 
-          for (final p in List<ToolProposal>.from(assistant.proposals)) {
+          final props = List<ToolProposal>.from(assistant.proposals);
+          bool isReadOnly(ToolProposal p) =>
+              p.name == 'list_files' ||
+              p.name == 'read_file' ||
+              p.name == 'search_files' ||
+              p.name == 'find_files';
+          // Pekerja paralel ringan: semua tool baca dijalankan sekaligus,
+          // sisanya (tulis/edit/hapus/rencana) tetap berurutan + approval.
+          await Future.wait(props.where(isReadOnly).map(_handleTool));
+          if (_stop) break;
+          for (final p in props.where((p) => !isReadOnly(p))) {
             if (_stop) break;
             await _handleTool(p);
           }
@@ -187,12 +282,20 @@ class ChatController extends ChangeNotifier {
         }
       }
     } on AiException catch (e) {
+      if (await _tryFallback(fallbackRetry)) {
+        await _run(fallbackRetry: true);
+        return;
+      }
       settings.addLog(e.message);
       await settings.save();
       if (!_stop && !_disposed) {
         session.messages.add(ChatMessage.error(e.message));
       }
     } catch (e) {
+      if (await _tryFallback(fallbackRetry)) {
+        await _run(fallbackRetry: true);
+        return;
+      }
       settings.addLog('$e');
       await settings.save();
       if (!_stop && !_disposed) {
@@ -205,6 +308,9 @@ class ChatController extends ChangeNotifier {
       session.updatedAt = DateTime.now();
       await sessions.save(session);
       notifyListeners();
+      if (!fallbackRetry && !_disposed) {
+        unawaited(NotificationService.instance.showDone());
+      }
     }
   }
 
@@ -344,6 +450,11 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<String> _execute(String name, Map<String, dynamic> args) async {
+    if (name.startsWith('mcp__')) {
+      final url = settings.s.mcpUrl.trim();
+      if (url.isEmpty) return 'ERROR: URL MCP belum diisi di Pengaturan.';
+      return await McpService(url).callTool(name.substring(5), args);
+    }
     switch (name) {
       case 'list_files':
         final path = '${args['path'] ?? ''}';

@@ -20,6 +20,9 @@ dependencies:
   # Kreator: putar MP3 ElevenLabs + TTS bawaan HP (id-ID) tanpa API key
   audioplayers: ^6.8.1
   flutter_tts: ^4.2.5
+  # Semua fitur: notifikasi selesai, export ZIP paket kreator
+  flutter_local_notifications: ^18.0.1
+  archive: ^3.6.1
 
 dev_dependencies:
   flutter_test:

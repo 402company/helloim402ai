@@ -153,8 +153,121 @@ class WorkspaceService {
       final dest = File('${bdir.path}/$r.bak');
       await dest.parent.create(recursive: true);
       await src.copy(dest.path);
+      // Versi bertanda waktu (timeline): simpan maks 20 versi terakhir per file.
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final vdest = File('${bdir.path}/$r.bak-$stamp');
+      await vdest.parent.create(recursive: true);
+      await src.copy(vdest.path);
+      await _pruneVersions(r);
     } catch (e) {
       debugPrint('Backup gagal: $e');
+    }
+  }
+
+  Future<void> _pruneVersions(String rel) async {
+    try {
+      final bdir = await _backupDir();
+      final prefix = '${bdir.path}/$rel.bak-';
+      final versions = <File>[];
+      await for (final e in bdir.list(recursive: true, followLinks: false)) {
+        if (e is File && e.path.startsWith(prefix)) versions.add(e);
+      }
+      versions.sort((a, b) => b.path.compareTo(a.path));
+      for (var i = 20; i < versions.length; i++) {
+        await versions[i].delete();
+      }
+    } catch (_) {}
+  }
+
+  /// Daftar versi bertanda waktu untuk satu file (terbaru di atas).
+  /// Nilai yang dikembalikan adalah path relatif terhadap folder backup.
+  Future<List<String>> listVersions(String rel) async {
+    try {
+      final r = resolve(rel);
+      final bdir = await _backupDir();
+      final prefix = '${bdir.path}/$r.bak-';
+      final out = <String>[];
+      await for (final e in bdir.list(recursive: true, followLinks: false)) {
+        if (e is File && e.path.startsWith(prefix)) {
+          out.add(e.path.substring(bdir.path.length + 1));
+        }
+      }
+      out.sort((a, b) => b.compareTo(a));
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Pulihkan isi file dari satu versi bertanda waktu.
+  /// [versionRel] adalah nilai dari [listVersions].
+  Future<void> restoreVersion(String rel, String versionRel) async {
+    final bdir = await _backupDir();
+    final src = File('${bdir.path}/$versionRel');
+    if (!await src.exists()) {
+      throw WorkspaceException('Versi file tidak ditemukan');
+    }
+    final r = resolve(rel);
+    final rootPath = (await root()).path;
+    final file = File('$rootPath/$r');
+    await _backup(r);
+    await file.parent.create(recursive: true);
+    await src.copy(file.path);
+  }
+
+  // ---------- Snapshot proyek (versi "git ringan" tanpa terminal) ----------
+
+  /// Salin seluruh workspace ke `snapshots/snap-<timestamp>/`.
+  /// Mengembalikan nama folder snapshot.
+  Future<String> createSnapshot() async {
+    final rootDir = await root();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final name = 'snap-$stamp';
+    final destRoot = Directory('${rootDir.path}/snapshots/$name');
+    await destRoot.create(recursive: true);
+    await for (final e in _walk(rootDir)) {
+      if (e is! File) continue;
+      final rel = _relOf(e.path);
+      if (rel.isEmpty || rel.startsWith('snapshots/')) continue;
+      final dest = File('${destRoot.path}/$rel');
+      await dest.parent.create(recursive: true);
+      await e.copy(dest.path);
+    }
+    return name;
+  }
+
+  /// Daftar nama snapshot yang ada (terbaru di atas).
+  Future<List<String>> listSnapshots() async {
+    try {
+      final rootDir = await root();
+      final dir = Directory('${rootDir.path}/snapshots');
+      if (!await dir.exists()) return const [];
+      final names = <String>[];
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is Directory) names.add(e.uri.pathSegments.last);
+      }
+      names.sort((a, b) => b.compareTo(a));
+      return names;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Timpa isi workspace dari sebuah snapshot.
+  /// File yang tidak ada di snapshot dibiarkan (snapshot bersifat tambah-timpa).
+  Future<void> restoreSnapshot(String name) async {
+    final rootDir = await root();
+    final dir = Directory('${rootDir.path}/snapshots/$name');
+    if (!await dir.exists()) {
+      throw WorkspaceException('Snapshot tidak ditemukan');
+    }
+    await for (final e in dir.list(recursive: true, followLinks: false)) {
+      if (e is! File) continue;
+      final rel = e.path.substring(dir.path.length + 1);
+      final dest = File('${rootDir.path}/$rel');
+      await _backup(rel);
+      await dest.parent.create(recursive: true);
+      await e.copy(dest.path);
     }
   }
 

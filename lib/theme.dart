@@ -15,10 +15,14 @@ class AppTheme {
     required Color card,
     required Color border,
     required Color inputFill,
+    required Color seedColor,
     double cardElevation = 0,
   }) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness)
-        .copyWith(
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: seedColor,
+          brightness: brightness,
+        ).copyWith(
           surface: surface,
           // surfaceContainer* dipakai kartu/bubble; samakan dengan warna kartu.
           surfaceContainer: card,
@@ -178,22 +182,25 @@ class AppTheme {
     );
   }
 
-  static ThemeData get dark => _build(
-    brightness: Brightness.dark,
-    scaffold: const Color(0xFF0A0E13),
-    surface: const Color(0xFF0E141C),
-    card: const Color(0xFF151D28),
-    border: const Color(0xFF232F3E),
-    inputFill: const Color(0xFF151D28),
-  );
+  static ThemeData dark({Color seedColor = seed, bool amoled = false}) =>
+      _build(
+        brightness: Brightness.dark,
+        scaffold: amoled ? const Color(0xFF000000) : const Color(0xFF0A0E13),
+        surface: amoled ? const Color(0xFF000000) : const Color(0xFF0E141C),
+        card: amoled ? const Color(0xFF0B0B0B) : const Color(0xFF151D28),
+        border: amoled ? const Color(0xFF262626) : const Color(0xFF232F3E),
+        inputFill: amoled ? const Color(0xFF0B0B0B) : const Color(0xFF151D28),
+        seedColor: seedColor,
+      );
 
-  static ThemeData get light => _build(
+  static ThemeData light({Color seedColor = seed}) => _build(
     brightness: Brightness.light,
     scaffold: const Color(0xFFEBEFF7),
     surface: Colors.white,
     card: Colors.white,
     border: const Color(0xFFDDE5F0),
     inputFill: const Color(0xFFF4F7FC),
+    seedColor: seedColor,
     cardElevation: 1.5,
   );
 }

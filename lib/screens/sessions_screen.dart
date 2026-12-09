@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/session_store.dart';
+import '../services/workspace_service.dart';
 import '../controllers/chat_coordinator.dart';
 
 /// Layar riwayat sesi percakapan.
 class SessionsScreen extends StatefulWidget {
   final SessionStore sessions;
+  final WorkspaceService? workspace;
   final VoidCallback onOpen;
 
   const SessionsScreen({
     super.key,
     required this.sessions,
+    this.workspace,
     required this.onOpen,
   });
 
@@ -70,6 +73,30 @@ class _SessionsScreenState extends State<SessionsScreen> {
     if (result != null && result.trim().isNotEmpty) {
       await widget.sessions.rename(s.id, result.trim());
       await _load();
+    }
+  }
+
+  Future<void> _shareMd(Session s) async {
+    final ws = widget.workspace;
+    if (ws == null) return;
+    final buf = StringBuffer('# ${s.title}\n\n');
+    for (final m in s.messages) {
+      buf.writeln('## ${m.role} — ${m.time.toLocal()}');
+      buf.writeln();
+      buf.writeln(m.text);
+      buf.writeln();
+    }
+    try {
+      final rel = 'chat/export-${DateTime.now().millisecondsSinceEpoch}.md';
+      await ws.write(rel, buf.toString());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Tersimpan: $rel (bagikan dari tab Workspace)')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal export: $e')));
     }
   }
 
@@ -192,11 +219,23 @@ class _SessionsScreenState extends State<SessionsScreen> {
                       trailing: PopupMenuButton<String>(
                         onSelected: (v) {
                           if (v == 'rename') _rename(s);
+                          if (v == 'share') _shareMd(s);
                           if (v == 'delete') _delete(s);
                         },
-                        itemBuilder: (ctx) => const [
-                          PopupMenuItem(value: 'rename', child: Text('Rename')),
-                          PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                        itemBuilder: (ctx) => [
+                          const PopupMenuItem(
+                            value: 'rename',
+                            child: Text('Rename'),
+                          ),
+                          if (widget.workspace != null)
+                            const PopupMenuItem(
+                              value: 'share',
+                              child: Text('Bagikan (.md)'),
+                            ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Text('Hapus'),
+                          ),
                         ],
                       ),
                       onTap: () {

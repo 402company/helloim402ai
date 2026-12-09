@@ -44,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
           WorkspaceScreen(workspace: widget.workspace),
           SessionsScreen(
             sessions: widget.sessions,
+            workspace: widget.workspace,
             onOpen: () => setState(() => _index = 0),
           ),
           SettingsScreen(settings: widget.settings, sessions: widget.sessions),
