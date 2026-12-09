@@ -196,10 +196,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
-              '402Company',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+            const SlideFadeIn(
+              delay: Duration(milliseconds: 120),
+              child: Text(
+                '402Company',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+              ),
             ),
             const SizedBox(height: 6),
             Text(

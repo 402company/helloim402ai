@@ -800,22 +800,29 @@ class ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final s in suggestions)
-                    PressScale(
-                      child: ActionChip(
-                        label: Text(s, style: const TextStyle(fontSize: 12.5)),
-                        onPressed: () {
-                          _textCtrl.text = s;
-                          setState(() {});
-                        },
+              SlideFadeIn(
+                delay: const Duration(milliseconds: 180),
+                offset: 10,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final s in suggestions)
+                      PressScale(
+                        child: ActionChip(
+                          label: Text(
+                            s,
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                          onPressed: () {
+                            _textCtrl.text = s;
+                            setState(() {});
+                          },
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
