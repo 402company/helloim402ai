@@ -9,6 +9,7 @@ import 'package:markdown/markdown.dart' as md;
 import '../controllers/chat_controller.dart';
 import '../models/models.dart';
 import 'approval_card.dart';
+import 'anim.dart';
 import 'code_block.dart';
 import 'plan_card.dart';
 import 'tool_card.dart';
@@ -73,10 +74,16 @@ class MessageBubble extends StatelessWidget {
     }
   }
 
+  static String _fmtTime(DateTime t) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.hour)}:${two(t.minute)}';
+  }
+
   // ---------- User ----------
 
   Widget _buildUser(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final onPrimary = scheme.onPrimary;
     return Align(
       alignment: Alignment.centerRight,
       child: GestureDetector(
@@ -84,17 +91,32 @@ class MessageBubble extends StatelessWidget {
             ? null
             : () => _editUserDialog(context),
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 340),
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.all(12),
+          constraints: const BoxConstraints(maxWidth: 330),
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          padding: const EdgeInsets.fromLTRB(13, 11, 13, 9),
           decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.75),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(16),
-              topRight: Radius.circular(16),
-              bottomLeft: Radius.circular(16),
-              bottomRight: Radius.circular(4),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                scheme.primary,
+                Color.lerp(scheme.primary, scheme.tertiary, 0.45) ??
+                    scheme.primary,
+              ],
             ),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(20),
+              bottomRight: Radius.circular(6),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.16),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -122,23 +144,24 @@ class MessageBubble extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(8),
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.attach_file,
                                 size: 13,
-                                color: Colors.white70,
+                                color: onPrimary,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 f.path,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontFamily: 'monospace',
+                                  color: onPrimary,
                                 ),
                               ),
                             ],
@@ -150,8 +173,20 @@ class MessageBubble extends StatelessWidget {
               if (msg.text.isNotEmpty)
                 SelectableText(
                   msg.text,
-                  style: const TextStyle(fontSize: 14.5, height: 1.45),
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.45,
+                    color: onPrimary,
+                  ),
                 ),
+              const SizedBox(height: 5),
+              Text(
+                _fmtTime(msg.time),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: onPrimary.withValues(alpha: 0.75),
+                ),
+              ),
             ],
           ),
         ),
@@ -168,7 +203,7 @@ class MessageBubble extends StatelessWidget {
     }
     if (bytes == null) return const SizedBox.shrink();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(12),
       child: Image.memory(
         bytes,
         width: 120,
@@ -226,93 +261,132 @@ class MessageBubble extends StatelessWidget {
 
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (empty)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            margin: const EdgeInsets.only(top: 4),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.smart_toy_rounded,
+              size: 17,
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 420),
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                  bottomRight: Radius.circular(20),
+                  bottomLeft: Radius.circular(6),
                 ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text('Berpikir...', style: TextStyle(fontSize: 13)),
-                  ],
-                ),
-              )
-            else
-              MarkdownBody(
-                data: text,
-                selectable: true,
-                builders: {'pre': _PreBuilder()},
-                styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
-                    .copyWith(
-                      p: const TextStyle(fontSize: 14.5, height: 1.5),
-                      code: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 13,
-                        backgroundColor: Color(0x22000000),
-                      ),
-                      codeblockDecoration: const BoxDecoration(),
-                    ),
-              ),
-            if (msg.usage != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '↑ ${msg.usage!.input} · ↓ ${msg.usage!.output} token',
-                  style: TextStyle(fontSize: 10.5, color: scheme.outline),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.7),
                 ),
               ),
-            if (!empty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _iconAction(
-                    context,
-                    icon: Icons.copy_rounded,
-                    tooltip: 'Salin jawaban',
-                    onTap: () async {
-                      await Clipboard.setData(ClipboardData(text: text));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Jawaban disalin'),
-                            duration: Duration(seconds: 1),
+                  if (empty)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TypingDots(color: scheme.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          'AI sedang berpikir…',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
                           ),
-                        );
-                      }
-                    },
+                        ),
+                      ],
+                    )
+                  else
+                    MarkdownBody(
+                      data: text,
+                      selectable: true,
+                      builders: {'pre': _PreBuilder()},
+                      styleSheet:
+                          MarkdownStyleSheet.fromTheme(Theme.of(context))
+                              .copyWith(
+                                p: const TextStyle(fontSize: 14.5, height: 1.5),
+                                h1: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.35,
+                                ),
+                                h2: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.35,
+                                ),
+                                h3: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.4,
+                                ),
+                                code: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 13,
+                                  backgroundColor: Color(0x22000000),
+                                ),
+                                codeblockDecoration: const BoxDecoration(),
+                              ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '${msg.usage != null ? '↑ ${msg.usage!.input} · ↓ ${msg.usage!.output} token · ' : ''}${_fmtTime(msg.time)}',
+                      style: TextStyle(fontSize: 10.5, color: scheme.outline),
+                    ),
                   ),
-                  if (isLastAssistant && onRegenerate != null)
-                    _iconAction(
-                      context,
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Buat ulang jawaban',
-                      onTap: onRegenerate!,
+                  if (!empty)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _iconAction(
+                          context,
+                          icon: Icons.copy_rounded,
+                          tooltip: 'Salin jawaban',
+                          onTap: () async {
+                            await Clipboard.setData(ClipboardData(text: text));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Jawaban disalin'),
+                                  duration: Duration(seconds: 1),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                        if (isLastAssistant && onRegenerate != null)
+                          _iconAction(
+                            context,
+                            icon: Icons.refresh_rounded,
+                            tooltip: 'Buat ulang jawaban',
+                            onTap: onRegenerate!,
+                          ),
+                      ],
                     ),
                 ],
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -360,14 +434,25 @@ class MessageBubble extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: scheme.error.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.error.withValues(alpha: 0.5)),
+        color: scheme.error.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.error.withValues(alpha: 0.45)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline_rounded, color: scheme.error, size: 18),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: scheme.error.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.error_outline_rounded,
+              color: scheme.error,
+              size: 16,
+            ),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: SelectableText(

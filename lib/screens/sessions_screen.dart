@@ -102,6 +102,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat', style: TextStyle(fontSize: 16)),
@@ -123,20 +124,27 @@ class _SessionsScreenState extends State<SessionsScreen> {
             ? const Center(child: CircularProgressIndicator())
             : _list.isEmpty
             ? ListView(
-                children: const [
-                  SizedBox(height: 120),
+                children: [
+                  const SizedBox(height: 120),
                   Center(
                     child: Column(
                       children: [
-                        Icon(
-                          Icons.history_rounded,
-                          size: 48,
-                          color: Colors.white30,
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.history_rounded,
+                            size: 38,
+                            color: scheme.outline,
+                          ),
                         ),
-                        SizedBox(height: 10),
+                        const SizedBox(height: 14),
                         Text(
                           'Belum ada riwayat percakapan',
-                          style: TextStyle(color: Colors.white54),
+                          style: TextStyle(color: scheme.outline),
                         ),
                       ],
                     ),
@@ -154,7 +162,20 @@ class _SessionsScreenState extends State<SessionsScreen> {
                       vertical: 4,
                     ),
                     child: ListTile(
-                      leading: const Icon(Icons.forum_outlined),
+                      leading: Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer.withValues(
+                            alpha: 0.55,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.forum_rounded,
+                          size: 20,
+                          color: scheme.primary,
+                        ),
+                      ),
                       title: Text(
                         s.title,
                         maxLines: 1,

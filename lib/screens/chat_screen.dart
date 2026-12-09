@@ -548,17 +548,45 @@ class ChatScreenState extends State<ChatScreen> {
             children: [
               Pulse(
                 duration: const Duration(milliseconds: 1600),
-                minOpacity: 0.6,
-                child: Icon(
-                  Icons.smart_toy_outlined,
-                  size: 56,
-                  color: Theme.of(context).colorScheme.primary,
+                minOpacity: 0.7,
+                child: Container(
+                  width: 78,
+                  height: 78,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Theme.of(context).colorScheme.primary,
+                        Color.lerp(
+                              Theme.of(context).colorScheme.primary,
+                              Theme.of(context).colorScheme.tertiary,
+                              0.5,
+                            ) ??
+                            Theme.of(context).colorScheme.primary,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context).colorScheme.primary
+                            .withValues(alpha: 0.35),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.smart_toy_rounded,
+                    size: 40,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               const Text(
                 'Tanya apa saja soal coding',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               Text(
@@ -596,6 +624,8 @@ class ChatScreenState extends State<ChatScreen> {
 
   Widget _composer(ChatController ctrl) {
     final running = ctrl.running;
+    final scheme = Theme.of(context).colorScheme;
+    final hasText = _textCtrl.text.trim().isNotEmpty;
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
@@ -614,7 +644,11 @@ class ChatScreenState extends State<ChatScreen> {
           children: [
             IconButton(
               tooltip: 'Lampiran',
-              icon: const Icon(Icons.add_circle_outline_rounded),
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.surfaceContainerHighest,
+                foregroundColor: scheme.onSurfaceVariant,
+              ),
+              icon: const Icon(Icons.add_rounded, size: 22),
               onPressed: running ? null : _showAttachSheet,
             ),
             Expanded(
@@ -641,23 +675,25 @@ class ChatScreenState extends State<ChatScreen> {
                   ? IconButton(
                       key: const ValueKey('stop'),
                       tooltip: 'Berhenti',
-                      icon: Icon(
-                        Icons.stop_circle_rounded,
-                        color: Theme.of(context).colorScheme.error,
-                        size: 32,
+                      style: IconButton.styleFrom(
+                        backgroundColor: scheme.errorContainer,
+                        foregroundColor: scheme.onErrorContainer,
                       ),
+                      icon: const Icon(Icons.stop_rounded, size: 20),
                       onPressed: ctrl.stop,
                     )
                   : IconButton(
                       key: const ValueKey('send'),
                       tooltip: 'Kirim',
-                      icon: Icon(
-                        Icons.send_rounded,
-                        color: _textCtrl.text.trim().isEmpty
-                            ? Theme.of(context).colorScheme.outline
-                            : Theme.of(context).colorScheme.primary,
-                        size: 28,
+                      style: IconButton.styleFrom(
+                        backgroundColor: hasText
+                            ? scheme.primary
+                            : scheme.surfaceContainerHighest,
+                        foregroundColor: hasText
+                            ? scheme.onPrimary
+                            : scheme.outline,
                       ),
+                      icon: const Icon(Icons.send_rounded, size: 20),
                       onPressed: _submit,
                     ),
             ),
