@@ -27,7 +27,9 @@ jobs:
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze
+        # --no-fatal-infos: info (deprecation dsb) tidak menggagalkan build,
+        # warning & error tetap fatal.
+        run: flutter analyze --no-fatal-infos
 
       - name: Run tests
         run: flutter test
