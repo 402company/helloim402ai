@@ -153,21 +153,7 @@ List<Map<String, dynamic>> buildTools(
     });
   }
 
-  // Mode Kreator: tools dibatasi ke yang aman buat konten (baca + tulis
-  // output). Edit/delete/create_folder/propose_plan tidak dikirim ke model,
-  // jadi AI tidak bisa mengubah file proyek secara tidak sengaja.
-  var toolDefs = defs;
-  if (s.creatorMode) {
-    const allowed = {
-      'list_files',
-      'read_file',
-      'write_file',
-      'search_files',
-      'find_files',
-      'delegate_task',
-    };
-    toolDefs = defs.where((d) => allowed.contains(d['name'])).toList();
-  }
+  final toolDefs = defs;
 
   final mode = apiModeFromString(s.apiMode);
   if (mode == ApiMode.openai) {

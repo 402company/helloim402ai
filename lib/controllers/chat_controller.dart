@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 import '../models/models.dart';
 import '../services/ai_service.dart';
 import '../services/diff.dart';
-import '../services/mcp_service.dart';
 import '../services/notification_service.dart';
 import '../services/protocol.dart';
 import '../services/session_store.dart';
@@ -221,17 +220,6 @@ class ChatController extends ChangeNotifier {
               ? buildAnthropicMessages(session.messages)
               : buildOpenAiMessages(session.messages, system);
           var tools = buildTools(settings.s, includePlan: includePlan);
-          // MCP (opsional): tambahkan tool eksternal dari server user.
-          if (settings.s.mcpUrl.trim().isNotEmpty) {
-            try {
-              final mcpTools = await McpService(settings.s.mcpUrl.trim())
-                  .fetchToolSchemas(settings.s.apiMode);
-              tools = [...tools, ...mcpTools];
-            } catch (_) {
-              // Server MCP tidak wajib; gagal ambil skema -> lanjut tanpa MCP.
-            }
-          }
-
           // Retry otomatis 2x untuk error sesaat (socket/server sibuk),
           // HANYA kalau belum ada teks/tool yang keluar (biar tidak dobel).
           var attempt = 0;
@@ -343,11 +331,6 @@ class ChatController extends ChangeNotifier {
       );
       buf.writeln(
         'File memori ada di memory/agent-memory.md. Kalau user bilang "ingat ini" / "jangan lupa", perbarui file itu pakai write_file/edit_file (Mode Agent), atau beri tahu user isi yang harus ditulis.',
-      );
-    }
-    if (settings.s.creatorMode) {
-      buf.writeln(
-        'MODE KREATOR: fokus konten (animasi AI & clipper). Tools file hanya untuk output kreator (folder kreator/): script, prompt, SRT, catatan clip. Jangan edit file kode proyek kecuali diminta eksplisit.',
       );
     }
     if (settings.s.planMode && !session.planApproved) {
@@ -522,11 +505,6 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<String> _execute(String name, Map<String, dynamic> args) async {
-    if (name.startsWith('mcp__')) {
-      final url = settings.s.mcpUrl.trim();
-      if (url.isEmpty) return 'ERROR: URL MCP belum diisi di Pengaturan.';
-      return await McpService(url).callTool(name.substring(5), args);
-    }
     switch (name) {
       case 'list_files':
         final path = '${args['path'] ?? ''}';

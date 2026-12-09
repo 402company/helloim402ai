@@ -126,72 +126,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
-  Future<void> _showSnapshots() async {
-    if (!mounted) return;
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: FutureBuilder<List<String>>(
-          future: widget.workspace.listSnapshots(),
-          builder: (c, snap) {
-            final names = snap.data ?? const <String>[];
-            return ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(8),
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text(
-                    'Snapshot Proyek (versi "git ringan")',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.add_a_photo_rounded),
-                  title: const Text('Buat snapshot sekarang'),
-                  subtitle: const Text('Salinan seluruh workspace saat ini'),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    try {
-                      final name = await widget.workspace.createSnapshot();
-                      _toast('Snapshot dibuat: $name');
-                    } catch (e) {
-                      _toast('Gagal membuat snapshot: $e');
-                    }
-                  },
-                ),
-                for (final n in names)
-                  ListTile(
-                    leading: const Icon(Icons.folder_copy_outlined),
-                    title: Text(n, style: const TextStyle(fontSize: 13)),
-                    subtitle: const Text(
-                      'Ketuk untuk memulihkan (menimpa workspace)',
-                    ),
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      try {
-                        await widget.workspace.restoreSnapshot(n);
-                        _toast('Snapshot dipulihkan: $n');
-                        await _load();
-                      } catch (e) {
-                        _toast('Gagal memulihkan snapshot: $e');
-                      }
-                    },
-                  ),
-                if (names.isEmpty &&
-                    snap.connectionState != ConnectionState.waiting)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    child: Text('Belum ada snapshot.'),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   Future<void> _newFile() async {
     final ctrl = TextEditingController();
     final name = await _prompt('File Baru', 'nama.txt', ctrl);
@@ -376,11 +310,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             tooltip: 'Import file',
             icon: const Icon(Icons.file_download_outlined),
             onPressed: _import,
-          ),
-          IconButton(
-            tooltip: 'Snapshot proyek',
-            icon: const Icon(Icons.history_rounded),
-            onPressed: _showSnapshots,
           ),
           const SizedBox(width: 4),
         ],

@@ -571,20 +571,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: TextEditingController(text: s.mcpUrl)
-                      ..selection = TextSelection.collapsed(
-                        offset: s.mcpUrl.length,
-                      ),
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                      labelText: 'MCP Server URL (opsional)',
-                      hintText:
-                          'http://localhost:3000/mcp — tool eksternal via MCP',
-                    ),
-                    onChanged: (v) => s.mcpUrl = v.trim(),
-                    onEditingComplete: () => widget.settings.save(),
-                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'Profil Provider',
@@ -811,22 +797,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
-                      'Mode Kreator (default)',
-                      style: TextStyle(fontSize: 14),
-                    ),
-                    subtitle: const Text(
-                      'ON = chat langsung mode kreator (animasi AI + clipper): prompt sutradara dan tools file terbatas ke output kreator. Bisa diganti kapan saja dari sakelar Agent/Kreator di layar chat.',
-                      style: TextStyle(fontSize: 11.5),
-                    ),
-                    value: s.creatorMode,
-                    onChanged: (v) {
-                      s.creatorMode = v;
-                      widget.settings.save();
-                    },
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
                       'Tema gelap',
                       style: TextStyle(fontSize: 14),
                     ),
@@ -927,8 +897,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 14),
 
-          _section('Statistik Token'),
-          _statsCard(),
           const SizedBox(height: 14),
 
           _section('Model Tambahan (Kreator)'),
@@ -1083,86 +1051,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 24),
         ],
-      ),
-    );
-  }
-
-  Widget _statsCard() {
-    return Card(
-      child: FutureBuilder<List<Session>>(
-        future: widget.sessions.list(),
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          final list = snap.data ?? const <Session>[];
-          var msgs = 0;
-          var input = 0;
-          var output = 0;
-          var cost = 0.0;
-          var hasPrice = false;
-          for (final sess in list) {
-            for (final m in sess.messages) {
-              msgs++;
-              final u = m.usage;
-              if (u != null) {
-                input += u.input;
-                output += u.output;
-                final c = s.costRupiah(u);
-                if (c != null) {
-                  cost += c;
-                  hasPrice = true;
-                }
-              }
-            }
-          }
-          Widget row(String label, String value) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
-              children: [
-                Text(label, style: const TextStyle(fontSize: 13)),
-                const Spacer(),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          );
-
-          return Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                row('Total sesi', '${list.length}'),
-                row('Total pesan', '$msgs'),
-                row('Token masuk (input)', '$input'),
-                row('Token keluar (output)', '$output'),
-                row('Total token', '${input + output}'),
-                if (hasPrice)
-                  row(
-                    'Estimasi biaya total',
-                    'Rp${cost < 1 ? cost.toStringAsFixed(2) : cost.toStringAsFixed(0)}',
-                  )
-                else
-                  Text(
-                    'Isi harga Rp/1M token di Koneksi API untuk estimasi biaya.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
       ),
     );
   }

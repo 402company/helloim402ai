@@ -725,7 +725,7 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kreator Animasi AI', style: TextStyle(fontSize: 16)),
+        title: const Text('402XXX Studio', style: TextStyle(fontSize: 16)),
         actions: const [SizedBox(width: 4)],
       ),
       body: Column(
@@ -1210,7 +1210,7 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
         ),
         const SizedBox(height: 10),
         Text(
-          'Setelah salin: paste ke chat dengan Mode Kreator aktif. Transkrip yang kamu isi di sini otomatis ikut nempel di prompt clipper.',
+          'Setelah salin: paste prompt ini ke chat (Mode Agent) bareng transkripnya, atau tempel transkrip dulu di tab Clipper ini — transkrip otomatis ikut nempel di prompt.',
           style: TextStyle(fontSize: 12, height: 1.5, color: scheme.outline),
         ),
       ],

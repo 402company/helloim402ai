@@ -39,6 +39,7 @@ class AppTheme {
     return ThemeData(
       brightness: brightness,
       useMaterial3: true,
+      fontFamily: 'PlusJakartaSans',
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffold,
       appBarTheme: AppBarTheme(

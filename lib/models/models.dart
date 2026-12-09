@@ -382,7 +382,6 @@ You work on files inside the user's workspace using the provided tools.
   int maxSteps;
   bool autoApprove;
   bool planMode;
-  bool creatorMode;
   bool darkMode;
   bool onboarded;
   String elevenLabsApiKey;
@@ -398,7 +397,6 @@ You work on files inside the user's workspace using the provided tools.
   bool amoled;
   double chatFontScale;
   String appPin;
-  String mcpUrl;
   String sttModel;
   String imageModel;
   List<TemplateItem> templates;
@@ -416,7 +414,6 @@ You work on files inside the user's workspace using the provided tools.
     this.maxSteps = 25,
     this.autoApprove = false,
     this.planMode = false,
-    this.creatorMode = false,
     this.darkMode = true,
     this.onboarded = false,
     this.elevenLabsApiKey = '',
@@ -432,7 +429,6 @@ You work on files inside the user's workspace using the provided tools.
     this.amoled = false,
     this.chatFontScale = 1.0,
     this.appPin = '',
-    this.mcpUrl = '',
     this.sttModel = 'whisper-1',
     this.imageModel = 'dall-e-3',
     List<TemplateItem>? templates,
@@ -490,24 +486,16 @@ You work on files inside the user's workspace using the provided tools.
     ),
   ];
 
-  /// Blok instruksi Mode Kreator (animasi AI + clipper), ditambah ke prompt.
-  static const creatorPrompt = '''
-CREATOR MODE ACTIVE: You are an AI animation content director and clipper for TikTok / Reels / Shorts.
-- Animation: produce scripts, storyboards, per-scene image/video prompts (prompts in English, dialog/voiceover in Indonesian), voiceover lines, SRT subtitles, titles, captions and hashtags. Keep character descriptions word-for-word identical across scenes.
-- Clipper: when given a transcript or long-video content, find the most viral-worthy moments: give clip candidates with timestamp ranges, the hook line, emotion, standalone clip title, caption, hashtags and a loop-friendly ending. Rewrite segments into cold-open 30-60s clip scripts when asked.
-- File tools: create/read files only for creator outputs (kreator/ folder: scripts, prompts, SRT, clip notes). Do not edit unrelated code files unless the user explicitly asks.''';
-
   /// System prompt efektif.
   /// - Tanpa Batasan ON  : hanya system prompt milik user (boleh kosong).
   /// - Tanpa Batasan OFF : prompt default aplikasi + tambahan dari user,
-  ///   plus blok Mode Kreator kalau creatorMode aktif.
   String get effectiveSystemPrompt {
     final u = systemPrompt.trim();
     if (unrestricted) return u;
     final base = u.isEmpty
         ? defaultPrompt
         : '$defaultPrompt\n\nAdditional instructions from the user:\n$u';
-    return creatorMode ? '$base\n\n$creatorPrompt' : base;
+    return base;
   }
 
   /// Terapkan profil provider terpilih ke field koneksi aktif.
@@ -549,7 +537,6 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
     'maxSteps': maxSteps,
     'autoApprove': autoApprove,
     'planMode': planMode,
-    'creatorMode': creatorMode,
     'elevenLabsApiKey': elevenLabsApiKey,
     'elevenLabsVoiceId': elevenLabsVoiceId,
     'elevenLabsModel': elevenLabsModel,
@@ -563,7 +550,6 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
     'amoled': amoled,
     'chatFontScale': chatFontScale,
     'appPin': appPin,
-    'mcpUrl': mcpUrl,
     'sttModel': sttModel,
     'imageModel': imageModel,
     'darkMode': darkMode,
@@ -584,7 +570,6 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
     maxSteps: (j['maxSteps'] as num?)?.toInt() ?? 25,
     autoApprove: j['autoApprove'] as bool? ?? false,
     planMode: j['planMode'] as bool? ?? false,
-    creatorMode: j['creatorMode'] as bool? ?? false,
     elevenLabsApiKey: j['elevenLabsApiKey'] as String? ?? '',
     elevenLabsVoiceId:
         j['elevenLabsVoiceId'] as String? ?? '21m00Tcm4TlvDq8ikWAM',
@@ -603,7 +588,6 @@ CREATOR MODE ACTIVE: You are an AI animation content director and clipper for Ti
     amoled: j['amoled'] as bool? ?? false,
     chatFontScale: (j['chatFontScale'] as num?)?.toDouble() ?? 1.0,
     appPin: j['appPin'] as String? ?? '',
-    mcpUrl: j['mcpUrl'] as String? ?? '',
     sttModel: j['sttModel'] as String? ?? 'whisper-1',
     imageModel: j['imageModel'] as String? ?? 'dall-e-3',
     darkMode: j['darkMode'] as bool? ?? true,

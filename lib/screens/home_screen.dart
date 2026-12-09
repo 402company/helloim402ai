@@ -62,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.movie_outlined),
             selectedIcon: Icon(Icons.movie_rounded),
-            label: 'Kreator',
+            label: '402XXX',
           ),
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),
