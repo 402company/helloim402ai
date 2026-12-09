@@ -40,6 +40,29 @@ class AppTheme {
       brightness: brightness,
       useMaterial3: true,
       fontFamily: 'PlusJakartaSans',
+      textTheme:
+          (brightness == Brightness.dark
+                  ? Typography.material2021().white
+                  : Typography.material2021().black)
+              .apply(fontFamily: 'PlusJakartaSans')
+              .copyWith(
+                displaySmall: const TextStyle(
+                  fontFamily: 'SpaceGrotesk',
+                  fontWeight: FontWeight.w700,
+                ),
+                headlineSmall: const TextStyle(
+                  fontFamily: 'SpaceGrotesk',
+                  fontWeight: FontWeight.w700,
+                ),
+                titleLarge: const TextStyle(
+                  fontFamily: 'SpaceGrotesk',
+                  fontWeight: FontWeight.w700,
+                ),
+                titleMedium: const TextStyle(
+                  fontFamily: 'SpaceGrotesk',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffold,
       appBarTheme: AppBarTheme(
@@ -50,6 +73,7 @@ class AppTheme {
         scrolledUnderElevation: 0,
         shape: Border(bottom: BorderSide(color: border, width: 0.8)),
         titleTextStyle: TextStyle(
+          fontFamily: 'SpaceGrotesk',
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: scheme.onSurface,
@@ -151,6 +175,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         elevation: 0,
         titleTextStyle: TextStyle(
+          fontFamily: 'SpaceGrotesk',
           fontSize: 17,
           fontWeight: FontWeight.w700,
           color: scheme.onSurface,

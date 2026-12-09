@@ -201,7 +201,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Text(
                 '402Company',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontFamily: 'SpaceGrotesk',
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(height: 6),
