@@ -92,11 +92,11 @@ class ApprovalCard extends StatelessWidget {
               child: DiffView(lines: msg.diff!),
             )
           else if (isDelete)
-            const Padding(
-              padding: EdgeInsets.only(top: 10),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
               child: Text(
                 'File/folder ini akan dihapus. Backup terakhir tetap disimpan dan bisa dipulihkan dari editor file.',
-                style: TextStyle(fontSize: 12, color: Colors.white70),
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
             ),
           const SizedBox(height: 12),

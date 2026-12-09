@@ -443,17 +443,17 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                         Icon(
                           Icons.folder_open_rounded,
                           size: 48,
-                          color: Colors.white30,
+                          color: scheme.outline,
                         ),
                         SizedBox(height: 10),
                         Text(
                           'Folder kosong',
-                          style: TextStyle(color: Colors.white54),
+                          style: TextStyle(color: scheme.outline),
                         ),
                         SizedBox(height: 4),
                         Text(
                           'Buat file baru atau import dari HP kamu',
-                          style: TextStyle(fontSize: 12, color: Colors.white38),
+                          style: TextStyle(fontSize: 12, color: scheme.outline),
                         ),
                       ],
                     ),

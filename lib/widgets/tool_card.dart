@@ -142,10 +142,7 @@ class _ToolCardState extends State<ToolCard> {
                 ),
               )
             else
-              const Text(
-                '…',
-                style: TextStyle(fontSize: 12, color: Colors.white54),
-              ),
+              Text('…', style: TextStyle(fontSize: 12, color: scheme.outline)),
           ],
         ),
       ),

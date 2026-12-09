@@ -663,6 +663,8 @@ String toolLabel(String name) {
       return 'Cari file';
     case 'propose_plan':
       return 'Usulan rencana';
+    case 'delegate_task':
+      return 'Sub-agent (Hermes)';
     default:
       return name;
   }

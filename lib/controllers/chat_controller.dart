@@ -34,6 +34,7 @@ class ChatController extends ChangeNotifier {
   bool _stop = false;
   bool _disposed = false;
   http.Client? _client;
+  String _memoryText = '';
   DateTime _lastNotify = DateTime.now();
   final Map<String, Completer<ApprovalDecision>> _pending = {};
 
@@ -183,6 +184,16 @@ class ChatController extends ChangeNotifier {
   Future<void> _run({bool fallbackRetry = false}) async {
     running = true;
     _stop = false;
+    // Memori permanen ala Hermes: file memory/agent-memory.md dibaca
+    // tiap run dan ditempel ke system prompt.
+    try {
+      _memoryText = await workspace.read(
+        'memory/agent-memory.md',
+        maxChars: 8000,
+      );
+    } catch (_) {
+      _memoryText = '';
+    }
     notifyListeners();
     try {
       var steps = 0;
@@ -269,7 +280,8 @@ class ChatController extends ChangeNotifier {
               p.name == 'list_files' ||
               p.name == 'read_file' ||
               p.name == 'search_files' ||
-              p.name == 'find_files';
+              p.name == 'find_files' ||
+              p.name == 'delegate_task';
           // Pekerja paralel ringan: semua tool baca dijalankan sekaligus,
           // sisanya (tulis/edit/hapus/rencana) tetap berurutan + approval.
           await Future.wait(props.where(isReadOnly).map(_handleTool));
@@ -325,6 +337,14 @@ class ChatController extends ChangeNotifier {
     buf.writeln(
       'Workspace: all file paths are relative to this app\'s workspace root. Use the provided tools to read and modify files.',
     );
+    if (_memoryText.trim().isNotEmpty) {
+      buf.writeln(
+        '\nMEMORI AGENT (catatan permanen user, selalu dipakai):\n$_memoryText',
+      );
+      buf.writeln(
+        'File memori ada di memory/agent-memory.md. Kalau user bilang "ingat ini" / "jangan lupa", perbarui file itu pakai write_file/edit_file (Mode Agent), atau beri tahu user isi yang harus ditulis.',
+      );
+    }
     if (settings.s.creatorMode) {
       buf.writeln(
         'MODE KREATOR: fokus konten (animasi AI & clipper). Tools file hanya untuk output kreator (folder kreator/): script, prompt, SRT, catatan clip. Jangan edit file kode proyek kecuali diminta eksplisit.',
@@ -352,7 +372,8 @@ class ChatController extends ChangeNotifier {
         name == 'list_files' ||
         name == 'read_file' ||
         name == 'search_files' ||
-        name == 'find_files';
+        name == 'find_files' ||
+        name == 'delegate_task';
 
     final msg = ChatMessage.toolResult(
       toolCallId: p.id,
@@ -453,6 +474,53 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sub-agent ala Hermes: satu panggilan model fokus tanpa tool file,
+  /// hasilnya dikembalikan ke agent utama sebagai teks tool.
+  Future<String> _delegateTask(Map<String, dynamic> args) async {
+    final task = '${args['task'] ?? ''}'.trim();
+    if (task.isEmpty) return 'ERROR: task sub-agent kosong';
+    final context = '${args['context'] ?? ''}'.trim();
+    final client = http.Client();
+    final buf = StringBuffer();
+    try {
+      final promptMsg = ChatMessage.user(
+        text: context.isEmpty ? task : 'Konteks:\n$context\n\nTugas:\n$task',
+      );
+      final mode = apiModeFromString(settings.s.apiMode);
+      final msgs = mode == ApiMode.anthropic
+          ? buildAnthropicMessages([promptMsg])
+          : buildOpenAiMessages(
+              [promptMsg],
+              'You are a focused sub-agent. Complete the delegated task '
+              'directly and concisely. Output only the result for the '
+              'main agent, no meta commentary.',
+            );
+      await ai.streamChat(
+        settings: settings.s,
+        system:
+            'You are a focused sub-agent. Complete the delegated task '
+            'directly and concisely. Output only the result for the main '
+            'agent, no meta commentary.',
+        messages: msgs,
+        tools: const [],
+        client: client,
+        sink: ToolEventSink(
+          onText: buf.write,
+          onToolDone: (_) {},
+          onUsage: (_) {},
+        ),
+      );
+    } finally {
+      try {
+        client.close();
+      } catch (_) {}
+    }
+    final out = buf.toString().trim();
+    if (out.isEmpty) return 'ERROR: sub-agent tidak menghasilkan jawaban';
+    final clipped = out.length > 12000 ? out.substring(0, 12000) : out;
+    return 'Hasil sub-agent:\n$clipped';
+  }
+
   Future<String> _execute(String name, Map<String, dynamic> args) async {
     if (name.startsWith('mcp__')) {
       final url = settings.s.mcpUrl.trim();
@@ -506,6 +574,8 @@ class ChatController extends ChangeNotifier {
         final hits = await workspace.search(query, path: path, regex: regex);
         if (hits.isEmpty) return 'Tidak ada hasil untuk: $query';
         return hits.join('\n');
+      case 'delegate_task':
+        return await _delegateTask(args);
       case 'find_files':
         final pattern = '${args['pattern'] ?? ''}';
         final hits = await workspace.find(pattern);

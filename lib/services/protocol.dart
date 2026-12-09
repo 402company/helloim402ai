@@ -114,6 +114,25 @@ List<Map<String, dynamic>> buildTools(
         'required': ['pattern'],
       },
     },
+    {
+      'name': 'delegate_task',
+      'description': 'Spawn a focused sub-agent to complete a self-contained subtask (analysis, drafting, comparing options, summarizing findings) and return its answer. Use for parallelizable side work; the sub-agent has no file tools, give it all needed context in the task/context fields.',
+      'schema': {
+        'type': 'object',
+        'properties': {
+          'task': {
+            'type': 'string',
+            'description':
+                'The subtask to complete, phrased as a standalone instruction',
+          },
+          'context': {
+            'type': 'string',
+            'description': 'Optional background/material the sub-agent needs (file contents, data, constraints)',
+          },
+        },
+        'required': ['task'],
+      },
+    },
   ];
 
   if (includePlan) {
@@ -145,6 +164,7 @@ List<Map<String, dynamic>> buildTools(
       'write_file',
       'search_files',
       'find_files',
+      'delegate_task',
     };
     toolDefs = defs.where((d) => allowed.contains(d['name'])).toList();
   }

@@ -110,9 +110,9 @@ class PlanCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (steps.isEmpty)
-            const Text(
+            Text(
               '(rencana kosong)',
-              style: TextStyle(fontSize: 13, color: Colors.white70),
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
             )
           else
             for (var i = 0; i < steps.length; i++)
@@ -157,9 +157,9 @@ class PlanCard extends StatelessWidget {
             ),
           if (pending) ...[
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'AI menunggu persetujuanmu sebelum menyentuh file.',
-              style: TextStyle(fontSize: 12, color: Colors.white70),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 10),
             Wrap(
