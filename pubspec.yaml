@@ -15,8 +15,8 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   markdown: ^7.3.1
   image_picker: ^1.2.4
-  # v11 pakai flutter.compileSdkVersion (v8 hardcode android-34 -> gagal di Flutter 3.50)
-  file_picker: ^11.0.0
+  # v13 (AGP 9 / Kotlin bawaan Flutter) — v8 gagal compileSdk 36, v11 masih pakai KGP lama
+  file_picker: ^13.6.1
 
 dev_dependencies:
   flutter_test:

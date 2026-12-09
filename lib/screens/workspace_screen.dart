@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -201,10 +203,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _import() async {
     try {
-      final result = await FilePicker.pickFiles(withData: true);
-      if (result == null || result.files.isEmpty) return;
-      final f = result.files.first;
-      final bytes = f.bytes;
+      final files = await FilePicker.pickFiles();
+      if (files.isEmpty) return;
+      final f = files.first;
+      Uint8List? bytes;
+      try {
+        bytes = await f.readAsBytes();
+      } catch (_) {
+        bytes = null;
+      }
       if (bytes == null) {
         _toast('Gagal membaca file');
         return;

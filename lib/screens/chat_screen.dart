@@ -11,6 +11,7 @@ import '../models/models.dart';
 import '../services/session_store.dart';
 import '../services/settings_store.dart';
 import '../services/workspace_service.dart';
+import '../widgets/anim.dart';
 import '../widgets/message_bubble.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -40,6 +41,9 @@ class ChatScreenState extends State<ChatScreen> {
   final _picker = ImagePicker();
   final List<ImgAttach> _pendingImages = [];
   final List<FileAttach> _pendingFiles = [];
+
+  /// Id pesan yang sudah pernah dianimasikan (biar gak animasi ulang tiap rebuild).
+  final Set<String> _shownMsgIds = {};
 
   @override
   void initState() {
@@ -172,14 +176,16 @@ class ChatScreenState extends State<ChatScreen> {
 
   Future<void> _attachFile() async {
     try {
-      final result = await FilePicker.pickFiles(
-        type: FileType.any,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final f = result.files.first;
-      final bytes = f.bytes;
-      if (bytes == null) {
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      if (files.isEmpty) return;
+      final f = files.first;
+      Uint8List? bytes;
+      try {
+        bytes = await f.readAsBytes();
+      } catch (_) {
+        bytes = null;
+      }
+      if (bytes == null || bytes.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(
             context,
@@ -346,9 +352,14 @@ class ChatScreenState extends State<ChatScreen> {
                 ? 'Mode Rencana: AKTIF (ketuk untuk matikan, tekan lama untuk reset)'
                 : 'Mode Rencana: matikan (ketuk untuk nyalakan)',
             child: IconButton(
-              icon: Icon(
-                Icons.checklist_rtl_rounded,
-                color: planOn ? Colors.greenAccent : null,
+              icon: AnimatedScale(
+                scale: planOn ? 1.15 : 1.0,
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutBack,
+                child: Icon(
+                  Icons.checklist_rtl_rounded,
+                  color: planOn ? Colors.greenAccent : null,
+                ),
               ),
               onPressed: () async {
                 widget.settings.s.planMode = !planOn;
@@ -450,11 +461,13 @@ class ChatScreenState extends State<ChatScreen> {
     if (messages.isEmpty) {
       return _emptyState();
     }
+    final showTyping = ctrl.running && _waitingForReply(messages);
     return ListView.builder(
       controller: _scrollCtrl,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      itemCount: messages.length,
+      itemCount: messages.length + (showTyping ? 1 : 0),
       itemBuilder: (context, i) {
+        if (i >= messages.length) return _typingRow();
         final m = messages[i];
         var isLast = false;
         if (m.role == 'assistant') {
@@ -464,14 +477,58 @@ class ChatScreenState extends State<ChatScreen> {
           }
           isLast = i == lastIdx;
         }
-        return MessageBubble(
-          msg: m,
-          ctrl: ctrl,
-          isLastAssistant: isLast,
-          onRegenerate: () => ctrl.regenerate(),
-          onEditUser: (t) => ctrl.editAndResend(m.id, t),
+        // Animasi masuk sekali saja per pesan, dengan jeda berjenjang.
+        final fresh = _shownMsgIds.add(m.id);
+        return SlideFadeIn(
+          animate: fresh,
+          delay: Duration(milliseconds: (i > 9 ? 9 : i) * 35),
+          child: MessageBubble(
+            msg: m,
+            ctrl: ctrl,
+            isLastAssistant: isLast,
+            onRegenerate: () => ctrl.regenerate(),
+            onEditUser: (t) => ctrl.editAndResend(m.id, t),
+          ),
         );
       },
+    );
+  }
+
+  /// true kalau belum ada jawaban yang keluar (baru kirim / lagi nunggu token).
+  bool _waitingForReply(List<ChatMessage> messages) {
+    final last = messages.last;
+    return !(last.role == 'assistant' && last.text.isNotEmpty);
+  }
+
+  Widget _typingRow() {
+    final scheme = Theme.of(context).colorScheme;
+    return SlideFadeIn(
+      offset: 8,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TypingDots(color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'AI sedang berpikir…',
+                    style: TextStyle(fontSize: 12.5, color: scheme.outline),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -484,45 +541,54 @@ class ChatScreenState extends State<ChatScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.smart_toy_outlined,
-              size: 56,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Tanya apa saja soal coding',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'AI bisa membaca, menulis, dan mengedit file di workspace kamu.\nAktifkan Mode Rencana (ikon checklist) kalau mau AI bikin rencana dulu.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Theme.of(context).colorScheme.outline,
+        child: SlideFadeIn(
+          offset: 18,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Pulse(
+                duration: const Duration(milliseconds: 1600),
+                minOpacity: 0.6,
+                child: Icon(
+                  Icons.smart_toy_outlined,
+                  size: 56,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final s in suggestions)
-                  ActionChip(
-                    label: Text(s, style: const TextStyle(fontSize: 12.5)),
-                    onPressed: () {
-                      _textCtrl.text = s;
-                      setState(() {});
-                    },
-                  ),
-              ],
-            ),
-          ],
+              const SizedBox(height: 14),
+              const Text(
+                'Tanya apa saja soal coding',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'AI bisa membaca, menulis, dan mengedit file di workspace kamu.\nAktifkan Mode Rencana (ikon checklist) kalau mau AI bikin rencana dulu.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final s in suggestions)
+                    PressScale(
+                      child: ActionChip(
+                        label: Text(s, style: const TextStyle(fontSize: 12.5)),
+                        onPressed: () {
+                          _textCtrl.text = s;
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -564,27 +630,37 @@ class ChatScreenState extends State<ChatScreen> {
               ),
             ),
             const SizedBox(width: 6),
-            running
-                ? IconButton(
-                    tooltip: 'Berhenti',
-                    icon: Icon(
-                      Icons.stop_circle_rounded,
-                      color: Theme.of(context).colorScheme.error,
-                      size: 32,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutBack,
+              transitionBuilder: (child, anim) => ScaleTransition(
+                scale: anim,
+                child: FadeTransition(opacity: anim, child: child),
+              ),
+              child: running
+                  ? IconButton(
+                      key: const ValueKey('stop'),
+                      tooltip: 'Berhenti',
+                      icon: Icon(
+                        Icons.stop_circle_rounded,
+                        color: Theme.of(context).colorScheme.error,
+                        size: 32,
+                      ),
+                      onPressed: ctrl.stop,
+                    )
+                  : IconButton(
+                      key: const ValueKey('send'),
+                      tooltip: 'Kirim',
+                      icon: Icon(
+                        Icons.send_rounded,
+                        color: _textCtrl.text.trim().isEmpty
+                            ? Theme.of(context).colorScheme.outline
+                            : Theme.of(context).colorScheme.primary,
+                        size: 28,
+                      ),
+                      onPressed: _submit,
                     ),
-                    onPressed: ctrl.stop,
-                  )
-                : IconButton(
-                    tooltip: 'Kirim',
-                    icon: Icon(
-                      Icons.send_rounded,
-                      color: _textCtrl.text.trim().isEmpty
-                          ? Theme.of(context).colorScheme.outline
-                          : Theme.of(context).colorScheme.primary,
-                      size: 28,
-                    ),
-                    onPressed: _submit,
-                  ),
+            ),
           ],
         ),
       ),
