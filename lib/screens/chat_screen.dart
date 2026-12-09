@@ -546,57 +546,55 @@ class ChatScreenState extends State<ChatScreen> {
         ? Colors.orange
         : scheme.error;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 4, 6, 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Text(
-                'Context ±${(est / 1000).toStringAsFixed(1)}k / ${(limit / 1000).round()}k (${(pct * 100).round()}%)',
-                style: TextStyle(fontSize: 10.5, color: scheme.outline),
+          Icon(Icons.memory_rounded, size: 14, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: pct,
+                minHeight: 4,
+                color: color,
+                backgroundColor: color.withValues(alpha: 0.15),
               ),
-              const Spacer(),
-              if (msgs.length >= 8)
-                TextButton.icon(
-                  onPressed: ctrl.running
-                      ? null
-                      : () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text('Meringkas sesi...'),
-                              duration: Duration(seconds: 30),
-                            ),
-                          );
-                          await ctrl.summarizeSession();
-                          messenger.hideCurrentSnackBar();
-                          if (mounted) {
-                            messenger.showSnackBar(
-                              const SnackBar(content: Text('Sesi diringkas.')),
-                            );
-                          }
-                        },
-                  icon: const Icon(Icons.compress_rounded, size: 14),
-                  label: const Text(
-                    'Ringkas',
-                    style: TextStyle(fontSize: 11.5),
-                  ),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-            ],
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 4,
-              color: color,
-              backgroundColor: color.withValues(alpha: 0.15),
             ),
           ),
+          const SizedBox(width: 8),
+          Text(
+            '${(pct * 100).round()}%',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.outline,
+            ),
+          ),
+          if (msgs.length >= 8)
+            IconButton(
+              tooltip: 'Ringkas sesi',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.compress_rounded, size: 16),
+              onPressed: ctrl.running
+                  ? null
+                  : () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Meringkas sesi...'),
+                          duration: Duration(seconds: 30),
+                        ),
+                      );
+                      await ctrl.summarizeSession();
+                      messenger.hideCurrentSnackBar();
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('Sesi diringkas.')),
+                        );
+                      }
+                    },
+            ),
         ],
       ),
     );
@@ -683,39 +681,43 @@ class ChatScreenState extends State<ChatScreen> {
     final creator = widget.settings.s.creatorMode;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-      child: SegmentedButton<String>(
-        showSelectedIcon: false,
-        style: const ButtonStyle(visualDensity: VisualDensity.compact),
-        segments: const [
-          ButtonSegment(
-            value: 'agent',
-            icon: Icon(Icons.build_rounded, size: 16),
-            label: Text('Mode Agent', style: TextStyle(fontSize: 12.5)),
-          ),
-          ButtonSegment(
-            value: 'kreator',
-            icon: Icon(Icons.movie_rounded, size: 16),
-            label: Text('Mode Kreator', style: TextStyle(fontSize: 12.5)),
-          ),
-        ],
-        selected: {creator ? 'kreator' : 'agent'},
-        onSelectionChanged: (sel) async {
-          widget.settings.s.creatorMode = sel.first == 'kreator';
-          await widget.settings.save();
-          if (!mounted) return;
-          setState(() {});
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                widget.settings.s.creatorMode
-                    ? 'Mode Kreator: animasi AI + clipper aktif, tools file dibatasi ke output kreator.'
-                    : 'Mode Agent: coding dengan tools file lengkap.',
-              ),
-              duration: const Duration(seconds: 2),
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+      alignment: Alignment.center,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          segments: const [
+            ButtonSegment(
+              value: 'agent',
+              icon: Icon(Icons.build_rounded, size: 16),
+              label: Text('Mode Agent', style: TextStyle(fontSize: 12.5)),
             ),
-          );
-        },
+            ButtonSegment(
+              value: 'kreator',
+              icon: Icon(Icons.movie_rounded, size: 16),
+              label: Text('Mode Kreator', style: TextStyle(fontSize: 12.5)),
+            ),
+          ],
+          selected: {creator ? 'kreator' : 'agent'},
+          onSelectionChanged: (sel) async {
+            widget.settings.s.creatorMode = sel.first == 'kreator';
+            await widget.settings.save();
+            if (!mounted) return;
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  widget.settings.s.creatorMode
+                      ? 'Mode Kreator: animasi AI + clipper aktif, tools file dibatasi ke output kreator.'
+                      : 'Mode Agent: coding dengan tools file lengkap.',
+                ),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

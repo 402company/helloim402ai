@@ -91,7 +91,9 @@ class MessageBubble extends StatelessWidget {
             ? null
             : () => _editUserDialog(context),
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 330),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.82,
+          ),
           margin: const EdgeInsets.symmetric(vertical: 5),
           padding: const EdgeInsets.fromLTRB(13, 11, 13, 9),
           decoration: BoxDecoration(
@@ -299,7 +301,11 @@ class MessageBubble extends StatelessWidget {
           const SizedBox(width: 8),
           Flexible(
             child: Container(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.8 > 420
+                    ? 420
+                    : MediaQuery.sizeOf(context).width * 0.8,
+              ),
               margin: const EdgeInsets.symmetric(vertical: 4),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(

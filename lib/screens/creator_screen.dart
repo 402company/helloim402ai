@@ -912,21 +912,38 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
           ],
           onChanged: (v) => setState(() => _promptLang = v ?? _promptLang),
         ),
-        _sectionTitle('Preview Prompt (tersusun otomatis)'),
+        const SizedBox(height: 6),
         Container(
-          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: scheme.outlineVariant),
           ),
-          child: SelectableText(
-            prompt,
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 11.5,
-              height: 1.45,
+          clipBehavior: Clip.antiAlias,
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            title: const Text(
+              'Preview Prompt',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
+            subtitle: const Text(
+              'Prompt tersusun otomatis — ketuk untuk lihat',
+              style: TextStyle(fontSize: 11.5),
+            ),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SelectableText(
+                  prompt,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11.5,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
