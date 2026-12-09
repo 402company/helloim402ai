@@ -15,6 +15,7 @@ class AppTheme {
     required Color card,
     required Color border,
     required Color inputFill,
+    double cardElevation = 0,
   }) {
     final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness)
         .copyWith(
@@ -42,6 +43,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
+        shape: Border(bottom: BorderSide(color: border, width: 0.8)),
         titleTextStyle: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w600,
@@ -69,7 +71,10 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: card,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        elevation: cardElevation,
+        shadowColor: brightness == Brightness.light
+            ? scheme.primary.withValues(alpha: 0.14)
+            : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: border),
@@ -184,10 +189,11 @@ class AppTheme {
 
   static ThemeData get light => _build(
     brightness: Brightness.light,
-    scaffold: const Color(0xFFF2F4F8),
+    scaffold: const Color(0xFFEBEFF7),
     surface: Colors.white,
     card: Colors.white,
-    border: const Color(0xFFE2E8F0),
-    inputFill: const Color(0xFFF6F8FB),
+    border: const Color(0xFFDDE5F0),
+    inputFill: const Color(0xFFF4F7FC),
+    cardElevation: 1.5,
   );
 }

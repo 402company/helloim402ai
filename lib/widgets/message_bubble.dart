@@ -269,13 +269,28 @@ class MessageBubble extends StatelessWidget {
             height: 30,
             margin: const EdgeInsets.only(top: 4),
             decoration: BoxDecoration(
-              color: scheme.primaryContainer,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.primary,
+                  Color.lerp(scheme.primary, scheme.tertiary, 0.5) ??
+                      scheme.primary,
+                ],
+              ),
               shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: 0.3),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
-            child: Icon(
+            child: const Icon(
               Icons.smart_toy_rounded,
               size: 17,
-              color: scheme.onPrimaryContainer,
+              color: Colors.white,
             ),
           ),
           const SizedBox(width: 8),
