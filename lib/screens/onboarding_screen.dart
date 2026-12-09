@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/ai_service.dart';
 import '../services/settings_store.dart';
+import '../widgets/anim.dart';
 
 /// Layar awal: pilih provider, isi base URL + API key, pilih model.
 class OnboardingScreen extends StatefulWidget {
@@ -160,33 +161,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
-            Center(
-              child: Container(
-                width: 92,
-                height: 92,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      scheme.primary,
-                      Color.lerp(scheme.primary, scheme.tertiary, 0.5) ??
-                          scheme.primary,
+            SlideFadeIn(
+              offset: 18,
+              duration: const Duration(milliseconds: 550),
+              child: Center(
+                child: Container(
+                  width: 92,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        scheme.primary,
+                        Color.lerp(scheme.primary, scheme.tertiary, 0.5) ??
+                            scheme.primary,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: scheme.primary.withValues(alpha: 0.35),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
                     ],
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: scheme.primary.withValues(alpha: 0.35),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.smart_toy_rounded,
-                  size: 46,
-                  color: Colors.white,
+                  child: const Icon(
+                    Icons.smart_toy_rounded,
+                    size: 46,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),

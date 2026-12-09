@@ -755,11 +755,28 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
             ),
           ),
           Expanded(
-            child: _tab == 'narasi'
-                ? _narasiTab()
-                : _tab == 'clipper'
-                ? _clipperTab()
-                : _studioTab(),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (child, anim) {
+                final offset = Tween<Offset>(
+                  begin: const Offset(0, 0.04),
+                  end: Offset.zero,
+                ).animate(anim);
+                return FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(position: offset, child: child),
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey(_tab),
+                child: _tab == 'narasi'
+                    ? _narasiTab()
+                    : _tab == 'clipper'
+                    ? _clipperTab()
+                    : _studioTab(),
+              ),
+            ),
           ),
         ],
       ),
