@@ -39,7 +39,11 @@ jobs:
           flutter create . --org com.company402 --project-name app402 --platforms android
           git checkout -- . || true
           sed -i 's/android:label="app402"/android:label="402Company"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          # Izin CAMERA + INTERNET: template flutter cuma naro INTERNET di manifest
+          # debug/profile, jadi release build WAJIB deklarasi sendiri (tanpa ini
+          # semua koneksi socket ditolak: "Operation not permitted, errno = 1").
+          # usesCleartextTraffic: izinkan HTTP polos ke localhost/LAN (9router lokal).
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
 
       - name: Build release APK
         run: flutter build apk --release
