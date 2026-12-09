@@ -1,0 +1,593 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../controllers/chat_coordinator.dart';
+import '../controllers/chat_controller.dart';
+import '../models/models.dart';
+import '../services/session_store.dart';
+import '../services/settings_store.dart';
+import '../services/workspace_service.dart';
+import '../widgets/message_bubble.dart';
+
+class ChatScreen extends StatefulWidget {
+  final SettingsStore settings;
+  final SessionStore sessions;
+  final WorkspaceService workspace;
+
+  const ChatScreen({
+    super.key,
+    required this.settings,
+    required this.sessions,
+    required this.workspace,
+  });
+
+  @override
+  State<ChatScreen> createState() => ChatScreenState();
+}
+
+class ChatScreenState extends State<ChatScreen> {
+  ChatController? _ctrl;
+  Session? _session;
+  int _lastRev = -1;
+  bool _stickBottom = true;
+
+  final _textCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  final _picker = ImagePicker();
+  final List<ImgAttach> _pendingImages = [];
+  final List<FileAttach> _pendingFiles = [];
+
+  @override
+  void initState() {
+    super.initState();
+    ChatCoordinator.instance.addListener(_onCoordinator);
+    _lastRev = ChatCoordinator.instance.rev;
+    _loadSession(ChatCoordinator.instance.active);
+    _scrollCtrl.addListener(() {
+      final p = _scrollCtrl.position;
+      _stickBottom =
+          p.pixels >= p.maxScrollExtent - 100 || p.maxScrollExtent == 0;
+    });
+  }
+
+  void _onCoordinator() {
+    final c = ChatCoordinator.instance;
+    if (c.rev == _lastRev) return;
+    _lastRev = c.rev;
+    _loadSession(c.active);
+  }
+
+  Future<void> _loadSession(Session? s) async {
+    final session = s ?? Session.empty();
+    final old = _ctrl;
+    if (old != null) old.removeListener(_onCtrl);
+    final ctrl = ChatController(
+      session: session,
+      settings: widget.settings,
+      workspace: widget.workspace,
+      sessions: widget.sessions,
+    );
+    ctrl.addListener(_onCtrl);
+    old?.dispose();
+    if (mounted) {
+      setState(() {
+        _ctrl = ctrl;
+        _session = session;
+        _pendingImages.clear();
+        _pendingFiles.clear();
+      });
+      _scrollDown();
+    } else {
+      ctrl.dispose();
+    }
+  }
+
+  void _onCtrl() {
+    if (!mounted) return;
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _stickBottom) _scrollDown();
+    });
+  }
+
+  void _scrollDown() {
+    if (!_scrollCtrl.hasClients) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollCtrl.hasClients) return;
+      _scrollCtrl.animateTo(
+        _scrollCtrl.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    ChatCoordinator.instance.removeListener(_onCoordinator);
+    final c = _ctrl;
+    if (c != null) {
+      c.removeListener(_onCtrl);
+      c.dispose();
+    }
+    _textCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  // ---------- Kirim ----------
+
+  Future<void> _submit() async {
+    final ctrl = _ctrl;
+    if (ctrl == null || ctrl.running) return;
+    final text = _textCtrl.text;
+    final images = List<ImgAttach>.from(_pendingImages);
+    final files = List<FileAttach>.from(_pendingFiles);
+    if (text.trim().isEmpty && images.isEmpty && files.isEmpty) return;
+    _textCtrl.clear();
+    _pendingImages.clear();
+    _pendingFiles.clear();
+    setState(() {});
+    _stickBottom = true;
+    await ctrl.send(text: text, images: images, files: files);
+  }
+
+  // ---------- Lampiran ----------
+
+  static String _detectMime(Uint8List b) {
+    if (b.length > 3 && b[0] == 0x89 && b[1] == 0x50) return 'image/png';
+    if (b.length > 2 && b[0] == 0xFF && b[1] == 0xD8) return 'image/jpeg';
+    if (b.length > 12 && b[0] == 0x52 && b[1] == 0x49 && b[8] == 0x57) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final x = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.isEmpty) return;
+      setState(() {
+        _pendingImages.add(
+          ImgAttach(data: base64Encode(bytes), mime: _detectMime(bytes)),
+        );
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal memilih foto: $e')));
+      }
+    }
+  }
+
+  Future<void> _attachFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final f = result.files.first;
+      final bytes = f.bytes;
+      if (bytes == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Gagal membaca file')));
+        }
+        return;
+      }
+      var content = '';
+      try {
+        content = utf8.decode(bytes, allowMalformed: true);
+      } catch (_) {
+        content = '';
+      }
+      if (content.contains('\x00')) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('File biner tidak bisa dilampirkan')),
+          );
+        }
+        return;
+      }
+      if (content.length > 60000) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'File terlalu besar untuk dilampirkan (maks 60 KB)',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      // Salin juga ke workspace supaya AI bisa mengeditnya.
+      String rel = f.name;
+      try {
+        rel = await widget.workspace.importBytes(f.name, bytes);
+      } catch (_) {}
+      setState(() {
+        _pendingFiles.add(FileAttach(path: rel, content: content));
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal melampir file: $e')));
+      }
+    }
+  }
+
+  void _showTemplateSheet() {
+    final templates = widget.settings.s.templates;
+    if (templates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Belum ada template. Tambahkan di Pengaturan.'),
+        ),
+      );
+      return;
+    }
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(8),
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'Template Perintah',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            for (final t in templates)
+              ListTile(
+                leading: const Icon(Icons.bolt_rounded),
+                title: Text(t.title),
+                subtitle: Text(
+                  t.prompt,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _textCtrl.text = t.prompt;
+                  _textCtrl.selection = TextSelection.collapsed(
+                    offset: _textCtrl.text.length,
+                  );
+                  setState(() {});
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAttachSheet() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: const Text('Foto dari galeri'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_rounded),
+              title: const Text('Ambil foto'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file_rounded),
+              title: const Text('Lampirkan file (disalin ke workspace)'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _attachFile();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.bolt_rounded),
+              title: const Text('Template perintah'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showTemplateSheet();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- UI ----------
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = _ctrl;
+    if (ctrl == null || _session == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final planOn = widget.settings.s.planMode;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _session!.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16),
+        ),
+        actions: [
+          Tooltip(
+            message: planOn
+                ? 'Mode Rencana: AKTIF (ketuk untuk matikan, tekan lama untuk reset)'
+                : 'Mode Rencana: matikan (ketuk untuk nyalakan)',
+            child: IconButton(
+              icon: Icon(
+                Icons.checklist_rtl_rounded,
+                color: planOn ? Colors.greenAccent : null,
+              ),
+              onPressed: () async {
+                widget.settings.s.planMode = !planOn;
+                await widget.settings.save();
+              },
+              onLongPress: () {
+                ctrl.session.planApproved = false;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Persetujuan rencana direset')),
+                );
+                setState(() {});
+              },
+            ),
+          ),
+          IconButton(
+            tooltip: 'Chat baru',
+            icon: const Icon(Icons.add_comment_outlined),
+            onPressed: () => ChatCoordinator.instance.fresh(),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (_pendingImages.isNotEmpty || _pendingFiles.isNotEmpty)
+            _attachmentBar(ctrl),
+          Expanded(child: _messageList(ctrl)),
+          _composer(ctrl),
+        ],
+      ),
+    );
+  }
+
+  Widget _attachmentBar(ChatController ctrl) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(
+        children: [
+          for (final img in _pendingImages)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      base64Decode(img.data),
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Icon(Icons.image),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: -6,
+                    right: -6,
+                    child: IconButton(
+                      iconSize: 16,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 22,
+                        minHeight: 22,
+                      ),
+                      icon: const Icon(
+                        Icons.cancel_rounded,
+                        color: Colors.redAccent,
+                      ),
+                      onPressed: () =>
+                          setState(() => _pendingImages.remove(img)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          for (final f in _pendingFiles)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Chip(
+                avatar: const Icon(Icons.description_rounded, size: 16),
+                label: Text(
+                  f.path,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onDeleted: () => setState(() => _pendingFiles.remove(f)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _messageList(ChatController ctrl) {
+    final messages = ctrl.messages;
+    if (messages.isEmpty) {
+      return _emptyState();
+    }
+    return ListView.builder(
+      controller: _scrollCtrl,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      itemCount: messages.length,
+      itemBuilder: (context, i) {
+        final m = messages[i];
+        var isLast = false;
+        if (m.role == 'assistant') {
+          var lastIdx = -1;
+          for (var k = 0; k < messages.length; k++) {
+            if (messages[k].role == 'assistant') lastIdx = k;
+          }
+          isLast = i == lastIdx;
+        }
+        return MessageBubble(
+          msg: m,
+          ctrl: ctrl,
+          isLastAssistant: isLast,
+          onRegenerate: () => ctrl.regenerate(),
+          onEditUser: (t) => ctrl.editAndResend(m.id, t),
+        );
+      },
+    );
+  }
+
+  Widget _emptyState() {
+    final suggestions = [
+      'Buat project contoh',
+      'Jelaskan cara kerja file',
+      'Cari bug di kode saya',
+    ];
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.smart_toy_outlined,
+              size: 56,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Tanya apa saja soal coding',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'AI bisa membaca, menulis, dan mengedit file di workspace kamu.\nAktifkan Mode Rencana (ikon checklist) kalau mau AI bikin rencana dulu.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final s in suggestions)
+                  ActionChip(
+                    label: Text(s, style: const TextStyle(fontSize: 12.5)),
+                    onPressed: () {
+                      _textCtrl.text = s;
+                      setState(() {});
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _composer(ChatController ctrl) {
+    final running = ctrl.running;
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        border: Border(
+          top: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            width: 0.6,
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            IconButton(
+              tooltip: 'Lampiran',
+              icon: const Icon(Icons.add_circle_outline_rounded),
+              onPressed: running ? null : _showAttachSheet,
+            ),
+            Expanded(
+              child: TextField(
+                controller: _textCtrl,
+                minLines: 1,
+                maxLines: 6,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Tulis pesan untuk AI...',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 6),
+            running
+                ? IconButton(
+                    tooltip: 'Berhenti',
+                    icon: Icon(
+                      Icons.stop_circle_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                      size: 32,
+                    ),
+                    onPressed: ctrl.stop,
+                  )
+                : IconButton(
+                    tooltip: 'Kirim',
+                    icon: Icon(
+                      Icons.send_rounded,
+                      color: _textCtrl.text.trim().isEmpty
+                          ? Theme.of(context).colorScheme.outline
+                          : Theme.of(context).colorScheme.primary,
+                      size: 28,
+                    ),
+                    onPressed: _submit,
+                  ),
+          ],
+        ),
+      ),
+    );
+  }
+}

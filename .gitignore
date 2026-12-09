@@ -1,0 +1,23 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Platform folders (di-generate otomatis saat build CI)
+android/
+ios/
+linux/
+macos/
+windows/
+web/
+
+# OS
+.DS_Store
