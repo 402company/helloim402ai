@@ -309,6 +309,7 @@ class WorkspaceService {
     final hits = <String>[];
     await for (final f in _walk(startDir)) {
       if (hits.length >= 60) break;
+      if (f is! File) continue;
       final rel = _relOf(f.path);
       if (rel.isEmpty) continue;
       if (await f.length() > 512 * 1024) continue;

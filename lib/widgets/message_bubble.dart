@@ -330,7 +330,11 @@ class MessageBubble extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.all(6),
-          child: Icon(icon, size: 15, color: Theme.of(context).outline),
+          child: Icon(
+            icon,
+            size: 15,
+            color: Theme.of(context).colorScheme.outline,
+          ),
         ),
       ),
     );

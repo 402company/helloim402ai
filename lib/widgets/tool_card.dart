@@ -19,7 +19,7 @@ class _ToolCardState extends State<ToolCard> {
 
   String get _target {
     final raw = widget.msg.argsJson;
-    if (raw.isEmpty) return '';
+    if (raw == null || raw.isEmpty) return '';
     try {
       final j = jsonDecode(raw);
       if (j is Map) {
@@ -104,7 +104,7 @@ class _ToolCardState extends State<ToolCard> {
             children: [
               Expanded(
                 child: Text(
-                  toolLabel(m.toolName) +
+                  toolLabel(m.toolName ?? '') +
                       (target.isNotEmpty ? ' · $target' : ''),
                   style: const TextStyle(fontSize: 13),
                   maxLines: 1,

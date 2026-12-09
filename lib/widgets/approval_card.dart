@@ -27,7 +27,7 @@ class ApprovalCard extends StatelessWidget {
   }
 
   String get _path {
-    final raw = msg.argsJson;
+    final raw = msg.argsJson ?? '';
     // argsJson sudah berupa JSON pretty, cukup cari baris "path"
     final match = RegExp(r'"path"\s*:\s*"([^"]*)"').firstMatch(raw);
     return match?.group(1) ?? '';
