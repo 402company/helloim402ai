@@ -215,6 +215,128 @@ class WorkspaceService {
     await src.copy(file.path);
   }
 
+  Future<void> write(String rel, String content) async {
+    final r = resolve(rel);
+    if (r.isEmpty) throw WorkspaceException('Path file kosong');
+    await _backup(r);
+    final file = await _file(r);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content, flush: true);
+  }
+
+  /// Terapkan edit cari-ganti. Mengembalikan jumlah kemunculan yang diganti.
+  Future<int> edit(String rel, String oldText, String newText) async {
+    if (oldText.isEmpty) {
+      throw WorkspaceException('old_text kosong - tidak aman');
+    }
+    final content = await read(rel, maxChars: 1000000);
+    final count = oldText.allMatches(content).length;
+    if (count == 0) {
+      throw WorkspaceException(
+        'Tidak menemukan old_text di $rel. Baca file lagi untuk melihat isi terbaru.',
+      );
+    }
+    await write(rel, content.replaceAll(oldText, newText));
+    return count;
+  }
+
+  Future<void> delete(String rel) async {
+    final r = resolve(rel);
+    if (r.isEmpty)
+      throw WorkspaceException('Tidak boleh menghapus workspace root');
+    await _backup(r);
+    final rootPath = (await root()).path;
+    final asFile = File('$rootPath/$r');
+    final asDir = Directory('$rootPath/$r');
+    if (await asFile.exists()) {
+      await asFile.delete();
+    } else if (await asDir.exists()) {
+      await asDir.delete(recursive: true);
+    } else {
+      throw WorkspaceException('Tidak ada untuk dihapus: $rel');
+    }
+  }
+
+  Future<void> mkdir(String rel) async {
+    final r = resolve(rel);
+    if (r.isEmpty) return;
+    final rootPath = (await root()).path;
+    await Directory('$rootPath/$r').create(recursive: true);
+  }
+
+  /// Rename file/folder (nama baru, tetap di folder yang sama).
+  Future<void> rename(String oldRel, String newName) async {
+    final o = resolve(oldRel);
+    if (o.isEmpty) throw WorkspaceException('Path kosong');
+    final clean = newName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    if (clean.isEmpty) throw WorkspaceException('Nama tidak valid');
+    final slash = o.lastIndexOf('/');
+    final newRel = slash >= 0 ? '${o.substring(0, slash)}/$clean' : clean;
+    final n = resolve(newRel);
+    if (n == o) return;
+    final rootPath = (await root()).path;
+    final srcFile = File('$rootPath/$o');
+    final srcDir = Directory('$rootPath/$o');
+    final dst = '$rootPath/$n';
+    if (await File(dst).exists() || await Directory(dst).exists()) {
+      throw WorkspaceException('$clean sudah ada');
+    }
+    if (await srcFile.exists()) {
+      await srcFile.rename(dst);
+    } else if (await srcDir.exists()) {
+      await srcDir.rename(dst);
+    } else {
+      throw WorkspaceException('Tidak ada untuk direname: $o');
+    }
+  }
+
+  // ---------- Backup / undo ----------
+
+  Future<bool> hasBackup(String rel) async {
+    try {
+      final r = resolve(rel);
+      if (r.isEmpty) return false;
+      final bdir = await _backupDir();
+      return await File('${bdir.path}/$r.bak').exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> readBackup(String rel) async {
+    try {
+      final r = resolve(rel);
+      final bdir = await _backupDir();
+      final f = File('${bdir.path}/$r.bak');
+      if (!await f.exists()) return null;
+      return await f.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Kembalikan isi file dari backup terakhir.
+  Future<void> restore(String rel) async {
+    final content = await readBackup(rel);
+    if (content == null) {
+      throw WorkspaceException('Tidak ada backup untuk file ini');
+    }
+    final r = resolve(rel);
+    final rootPath = (await root()).path;
+    final file = File('$rootPath/$r');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(content, flush: true);
+  }
+
+  Future<void> discardBackup(String rel) async {
+    try {
+      final r = resolve(rel);
+      final bdir = await _backupDir();
+      final f = File('${bdir.path}/$r.bak');
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
   // ---------- Pencarian ----------
 
   /// Cari teks di seluruh file (atau subfolder [path]).
