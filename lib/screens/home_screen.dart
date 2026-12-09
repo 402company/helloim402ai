@@ -4,11 +4,12 @@ import '../services/session_store.dart';
 import '../services/settings_store.dart';
 import '../services/workspace_service.dart';
 import 'chat_screen.dart';
+import 'creator_screen.dart';
 import 'sessions_screen.dart';
 import 'settings_screen.dart';
 import 'workspace_screen.dart';
 
-/// Layar utama dengan navigasi bawah: Chat, Workspace, Riwayat, Pengaturan.
+/// Layar utama dengan navigasi bawah: Chat, Kreator, Workspace, Riwayat, Pengaturan.
 class HomeScreen extends StatefulWidget {
   final SettingsStore settings;
   final SessionStore sessions;
@@ -39,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
             sessions: widget.sessions,
             workspace: widget.workspace,
           ),
+          CreatorScreen(workspace: widget.workspace),
           WorkspaceScreen(workspace: widget.workspace),
           SessionsScreen(
             sessions: widget.sessions,
@@ -55,6 +57,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.chat_bubble_outline_rounded),
             selectedIcon: Icon(Icons.chat_bubble_rounded),
             label: 'Chat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.movie_outlined),
+            selectedIcon: Icon(Icons.movie_rounded),
+            label: 'Kreator',
           ),
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),

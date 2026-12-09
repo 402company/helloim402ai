@@ -335,7 +335,8 @@ You work on files inside the user's workspace using the provided tools.
 - Use search_files / find_files to locate code instead of guessing.
 - After making changes, briefly explain what you did and show important code in fenced code blocks.
 - Reply in the same language the user writes in.
-- Never invent file contents; always read them with tools first.''';
+- Never invent file contents; always read them with tools first.
+- You can also help create AI animation content (TikTok/Shorts style): when asked, produce scripts, storyboards, per-scene image/video prompts (English prompts + Indonesian script/dialog), voiceover lines, SRT subtitles, titles, captions and hashtags. Keep character descriptions word-for-word consistent across every scene.''';
 
   String apiMode; // 'openai' | 'anthropic'
   String baseUrl;
@@ -390,6 +391,22 @@ You work on files inside the user's workspace using the provided tools.
     TemplateItem(
       title: 'Buat test',
       prompt: 'Buatkan unit test untuk kode berikut: ',
+    ),
+    TemplateItem(
+      title: '🎬 Script Animasi AI',
+      prompt: 'Buatkan script + storyboard animasi pendek dari ide ini: \n\nGaya visual: \nGenre: \nTarget durasi: 60 detik, 8 scene. Dialog Bahasa Indonesia.',
+    ),
+    TemplateItem(
+      title: '🎬 Prompt Video per Scene',
+      prompt: 'Dari storyboard/script berikut, buatkan prompt video Bahasa Inggris SIAP PASTE (Kling/Runway/Hailuo) per scene + prompt gambar frame awal + negative prompt. Deskripsi karakter harus sama persis di semua scene: ',
+    ),
+    TemplateItem(
+      title: '🎙️ Voiceover + SRT',
+      prompt: 'Dari script berikut, buatkan naskah voiceover Bahasa Indonesia per scene dan subtitle lengkap format SRT yang siap diimport ke CapCut: ',
+    ),
+    TemplateItem(
+      title: '🔥 Judul & Caption Viral',
+      prompt: 'Buatkan 5 hook 3 detik pertama, 5 judul, caption TikTok + YouTube Shorts, dan 15 hashtag untuk video animasi bertema: ',
     ),
   ];
 
