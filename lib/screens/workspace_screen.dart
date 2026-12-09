@@ -201,7 +201,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _import() async {
     try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
+      final result = await FilePicker.pickFiles(withData: true);
       if (result == null || result.files.isEmpty) return;
       final f = result.files.first;
       final bytes = f.bytes;

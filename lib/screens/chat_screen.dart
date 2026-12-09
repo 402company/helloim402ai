@@ -172,7 +172,7 @@ class ChatScreenState extends State<ChatScreen> {
 
   Future<void> _attachFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFiles(
         type: FileType.any,
         withData: true,
       );
