@@ -156,7 +156,11 @@ class ChatController extends ChangeNotifier {
         messages: msgs,
         tools: const [],
         client: client,
-        sink: ToolEventSink(onText: buf.write),
+        sink: ToolEventSink(
+          onText: buf.write,
+          onToolDone: (_) {},
+          onUsage: (_) {},
+        ),
       );
     } finally {
       try {

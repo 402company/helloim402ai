@@ -6,7 +6,7 @@ void main() {
   testWidgets('tema gelap bisa dirender', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.dark,
+        theme: AppTheme.dark(),
         home: const Scaffold(body: Center(child: Text('402Company'))),
       ),
     );
@@ -16,7 +16,7 @@ void main() {
   testWidgets('tema terang bisa dirender', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light,
+        theme: AppTheme.light(),
         home: const Scaffold(body: Center(child: Text('OK'))),
       ),
     );

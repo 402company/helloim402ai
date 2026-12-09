@@ -187,8 +187,8 @@ class _CreatorScreenState extends State<CreatorScreen> {
         'ogg',
       ],
     );
-    if (result == null || result.files.isEmpty) return;
-    final f = result.files.first;
+    if (result.isEmpty) return;
+    final f = result.first;
     setState(() => _transcribing = true);
     try {
       final s = widget.settings.s;
@@ -767,6 +767,8 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
   }
 
   Widget _studioTab() {
+    final scheme = Theme.of(context).colorScheme;
+    final prompt = _buildPrompt();
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
@@ -980,6 +982,7 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
   }
 
   Widget _narasiTab() {
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
