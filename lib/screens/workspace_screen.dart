@@ -436,7 +436,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                     ),
                   )
                 : _entries.isEmpty
-                ? const Center(
+                ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
