@@ -149,7 +149,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     s.unrestricted = _unrestricted;
     s.onboarded = true;
     await widget.settings.save();
-    _toast('Selamat datang di CodeAgent!');
+    _toast('Selamat datang di 402Company!');
   }
 
   @override
@@ -163,7 +163,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Icon(Icons.smart_toy_rounded, size: 52, color: scheme.primary),
             const SizedBox(height: 12),
             const Text(
-              'CodeAgent',
+              '402Company',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
             ),

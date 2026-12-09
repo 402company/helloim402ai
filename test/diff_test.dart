@@ -1,4 +1,4 @@
-import 'package:codeagent/services/diff.dart';
+import 'package:app402/services/diff.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

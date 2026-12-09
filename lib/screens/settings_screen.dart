@@ -525,7 +525,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'CodeAgent v1.0.0',
+                    '402Company v1.0.0',
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                   ),
                   SizedBox(height: 6),

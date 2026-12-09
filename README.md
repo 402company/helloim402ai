@@ -1,4 +1,4 @@
-# CodeAgent
+# 402Company
 
 AI coding agent pribadi untuk Android — gaya OpenCode, tapi dengan **base URL & API key milikmu sendiri**.
 
@@ -25,7 +25,7 @@ APK dibangun otomatis oleh **GitHub Actions**:
 1. Push code ke branch `main`
 2. Buka tab **Actions** di repo ini
 3. Tunggu workflow **Build APK** selesai
-4. Download artifact **CodeAgent-apk** (file `app-release.apk`)
+4. Download artifact **402Company-apk** (file `app-release.apk`)
 5. Install di HP (izinkan install dari sumber tidak dikenal)
 
 ## Build lokal (opsional)
@@ -35,7 +35,7 @@ Butuh [Flutter SDK](https://docs.flutter.dev/get-started/install) terpasang:
 ```bash
 flutter pub get
 flutter test
-flutter create . --org com.codeagent --project-name codeagent --platforms android
+flutter create . --org com.company402 --project-name app402 --platforms android
 flutter build apk --release
 ```
 

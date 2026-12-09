@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:codeagent/models/models.dart';
-import 'package:codeagent/services/session_store.dart';
+import 'package:app402/models/models.dart';
+import 'package:app402/services/session_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

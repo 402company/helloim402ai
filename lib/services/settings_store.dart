@@ -7,7 +7,7 @@ import '../models/models.dart';
 
 /// Menyimpan dan mengelola pengaturan aplikasi.
 class SettingsStore extends ChangeNotifier {
-  static const _key = 'codeagent_settings_v1';
+  static const _key = 'app402_settings_v1';
 
   AppSettings s = AppSettings();
   SharedPreferences? _prefs;

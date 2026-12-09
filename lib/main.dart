@@ -12,7 +12,7 @@ void main() async {
   final settings = SettingsStore();
   await settings.load();
   runApp(
-    CodeAgentApp(
+    Company402App(
       settings: settings,
       sessions: SessionStore(),
       workspace: WorkspaceService(),
@@ -20,12 +20,12 @@ void main() async {
   );
 }
 
-class CodeAgentApp extends StatelessWidget {
+class Company402App extends StatelessWidget {
   final SettingsStore settings;
   final SessionStore sessions;
   final WorkspaceService workspace;
 
-  const CodeAgentApp({
+  const Company402App({
     super.key,
     required this.settings,
     required this.sessions,
@@ -39,7 +39,7 @@ class CodeAgentApp extends StatelessWidget {
       builder: (context, _) {
         final s = settings.s;
         return MaterialApp(
-          title: 'CodeAgent',
+          title: '402Company',
           debugShowCheckedModeBanner: false,
           themeMode: s.darkMode ? ThemeMode.dark : ThemeMode.light,
           theme: AppTheme.light,

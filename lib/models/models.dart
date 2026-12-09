@@ -329,7 +329,7 @@ class LogEntry {
 /// Pengaturan lengkap aplikasi.
 class AppSettings {
   static const defaultPrompt =
-      '''You are CodeAgent, an expert software engineering agent.
+      '''You are 402Company, an expert software engineering agent.
 You work on files inside the user's workspace using the provided tools.
 - Read a file before you modify it. Prefer small, precise edits over rewriting whole files.
 - Use search_files / find_files to locate code instead of guessing.

@@ -1,4 +1,4 @@
-import 'package:codeagent/theme.dart';
+import 'package:app402/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -7,10 +7,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
-        home: const Scaffold(body: Center(child: Text('CodeAgent'))),
+        home: const Scaffold(body: Center(child: Text('402Company'))),
       ),
     );
-    expect(find.text('CodeAgent'), findsOneWidget);
+    expect(find.text('402Company'), findsOneWidget);
   });
 
   testWidgets('tema terang bisa dirender', (tester) async {

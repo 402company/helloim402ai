@@ -36,9 +36,9 @@ jobs:
 
       - name: Generate Android project
         run: |
-          flutter create . --org com.codeagent --project-name codeagent --platforms android
+          flutter create . --org com.company402 --project-name app402 --platforms android
           git checkout -- . || true
-          sed -i 's/android:label="codeagent"/android:label="CodeAgent"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="app402"/android:label="402Company"/' android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <application#' android/app/src/main/AndroidManifest.xml
 
       - name: Build release APK
@@ -47,6 +47,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: CodeAgent-apk
+          name: 402Company-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
