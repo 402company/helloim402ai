@@ -41,8 +41,8 @@ class _CreatorScreenState extends State<CreatorScreen> {
   final _idea = TextEditingController();
   final _character = TextEditingController();
   final _narration = TextEditingController();
-  late final TextEditingController _elKey;
-  late final TextEditingController _elVoice;
+  late TextEditingController _elKey;
+  late TextEditingController _elVoice;
   String _elModel = 'eleven_multilingual_v2';
   bool _generatingVoice = false;
   Uint8List? _lastAudio;
@@ -114,8 +114,12 @@ class _CreatorScreenState extends State<CreatorScreen> {
   @override
   void initState() {
     super.initState();
-    _elKey = TextEditingController(text: widget.settings.s.elevenLabsApiKey);
-    _elVoice = TextEditingController(text: widget.settings.s.elevenLabsVoiceId);
+    _elKey = TextEditingController(text: widget.settings.s.elevenLabsApiKey.isNotEmpty
+        ? widget.settings.s.elevenLabsApiKey
+        : '');
+    _elVoice = TextEditingController(text: widget.settings.s.elevenLabsVoiceId.isNotEmpty
+        ? widget.settings.s.elevenLabsVoiceId
+        : '');
     _elModel = widget.settings.s.elevenLabsModel;
     unawaited(_loadBible());
   }
@@ -421,12 +425,11 @@ class _CreatorScreenState extends State<CreatorScreen> {
     }
     setState(() => _generatingImage = true);
     try {
-      final size = _ratio.startsWith('9:')
+      // Validasi size untuk OpenAI Images (hanya support: 1024x1024, 1024x1792, 1792x1024)
+    final size = _ratio.startsWith('9:')
           ? '1024x1792'
           : _ratio.startsWith('16:')
           ? '1792x1024'
-          : _ratio.startsWith('4:')
-          ? '1024x1280'
           : '1024x1024';
       final prompt =
           '${_character.text.trim()} ${_idea.text.trim()} '
@@ -480,6 +483,16 @@ class _CreatorScreenState extends State<CreatorScreen> {
 
   /// Export paket kreator (prompt + narasi + transkrip + bible) ke 1 ZIP.
   Future<void> _exportZip() async {
+  /// Menampilkan prompt contoh berdasarkan ide & karakter
+  String _getPromptSuggestion() {
+    if (_idea.text.trim().isEmpty || _character.text.trim().isEmpty) return ;
+    return '${_idea.text.trim()} tentang ${_character.text.trim()}, style: $_style, genre: $_genre, video ${_duration.round()} detik, ${_scenes.round()} scene, ratio $_ratio';
+  }
+
+  void _showPromptSuggestion() {
+    final suggestion = _getPromptSuggestion();
+    if (suggestion.isNotEmpty) {
+      _toast(Prompt
     try {
       final archive = Archive();
       void add(String name, String content) {
@@ -529,19 +542,55 @@ class _CreatorScreenState extends State<CreatorScreen> {
 
   /// Render narasi pakai ElevenLabs API -> file MP3 di workspace.
   /// Gratisan tanpa key: tombol TTS HP bisa langsung bunyi (suara bawaan HP).
+  /// Coba generate voice pakai Edge TTS (gratis, tanpa API key) dulu.
+  Future<void> _tryEdgeTts(String text) async {
+    try {
+      // Resolve voice based on selected tutor voice
+      final isMale = _elVoice.text.trim().startsWith('Cowok');
+      final voice = 'en-US-AvaNeural'; // Default cewek, bisa diedit lagi
+      final bytes = await edge.Communicate(text: text, voice: voice).toBytes();
+      if (bytes.isNotEmpty) {
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        final rel = await widget.workspace.importBytes('voice-$stamp.mp3', bytes);
+        if (!mounted) return;
+        setState(() {
+          _lastAudio = bytes;
+          _lastAudioRel = rel;
+        });
+        _toast('MP3 narasi jadi via Edge TTS: $rel');
+        return;
+      }
+    } catch (_) {
+      // Fallback ke ElevenLabs atau TTS HP
+    }
+  }
+
   Future<void> _generateVoice() async {
     final text = _narration.text.trim();
     if (text.isEmpty) {
       _toast('Isi teks narasi dulu (atau bikin konsep narasi di atas).');
       return;
     }
+    // Coba Edge TTS (gratis, tanpa API key) dulu sebelum minta key ElevenLabs
+    try {
+      await _tryEdgeTts(text);
+      return;
+    } catch (_) {
+      // Lanjut ke ElevenLabs kalau Edge TTS gagal
+    }
     final key = _elKey.text.trim();
     final voiceId = _elVoice.text.trim();
     if (key.isEmpty) {
-      _toast(
-        'Isi ElevenLabs API Key dulu (elevenlabs.io), atau pakai tombol TTS HP.',
-      );
-      return;
+      // Coba lagi Edge TTS dengan voice default
+      try {
+        await _tryEdgeTts(text);
+        return;
+      } catch (_) {
+        _toast(
+          'Isi ElevenLabs API Key dulu (elevenlabs.io), atau pakai tombol TTS HP di bawah.',
+        );
+        return;
+      }
     }
     if (voiceId.isEmpty) {
       _toast('Isi Voice ID ElevenLabs dulu.');

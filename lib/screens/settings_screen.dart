@@ -30,6 +30,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _obscureKey = true;
   List<String> _fetchedModels = [];
 
+  // Controllers disimpan di sini agar tidak ter-reset tiap setState
+  late final TextEditingController _ctrlBaseUrl;
+  late final TextEditingController _ctrlApiKey;
+  late final TextEditingController _ctrlModel;
+  late final TextEditingController _ctrlFallbackModel;
+  late final TextEditingController _ctrlSystemPrompt;
+  late final TextEditingController _ctrlSttModel;
+  late final TextEditingController _ctrlImageModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrlBaseUrl = TextEditingController(text: widget.settings.s.baseUrl);
+    _ctrlApiKey = TextEditingController(text: widget.settings.s.apiKey);
+    _ctrlModel = TextEditingController(text: widget.settings.s.model);
+    _ctrlFallbackModel = TextEditingController(text: widget.settings.s.fallbackModel);
+    _ctrlSystemPrompt = TextEditingController(text: widget.settings.s.systemPrompt);
+    _ctrlSttModel = TextEditingController(text: widget.settings.s.sttModel);
+    _ctrlImageModel = TextEditingController(text: widget.settings.s.imageModel);
+  }
+
   static const _themeColors = <(String, int)>[
     ('Biru', 0xFF4F7CFF),
     ('Ungu', 0xFF7C4DFF),
@@ -906,9 +927,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 children: [
                   TextField(
-                    controller: TextEditingController(text: s.sttModel)
-                      ..selection = TextSelection.collapsed(
-                        offset: s.sttModel.length,
+                    controller: _ctrlSttModel..selection = TextSelection.collapsed(
+                        offset: _ctrlSttModel.text.length,
                       ),
                     decoration: const InputDecoration(
                       labelText: 'Model transkrip video (Whisper)',
@@ -919,9 +939,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 10),
                   TextField(
-                    controller: TextEditingController(text: s.imageModel)
-                      ..selection = TextSelection.collapsed(
-                        offset: s.imageModel.length,
+                    controller: _ctrlImageModel..selection = TextSelection.collapsed(
+                        offset: _ctrlImageModel.text.length,
                       ),
                     decoration: const InputDecoration(
                       labelText: 'Model gambar (generator frame)',

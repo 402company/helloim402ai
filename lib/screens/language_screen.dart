@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:edge_tts/edge_tts.dart' as edge;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -22,7 +21,7 @@ import '../widgets/anim.dart';
 /// Mode Belajar Bahasa gaya GoPrep: tutor AI ngomong dua arah.
 ///
 /// User ngomong (STT on-device), AI menjawab via AiService,
-/// lalu tutor membacakan jawabannya pakai suara (ElevenLabs kalau
+// lalu tutor membacakan jawabannya pakai suara (ElevenLabs kalau
 /// key terisi — diputar langsung + disimpan MP3, kalau tidak TTS HP).
 /// Tidak ada ketik sama sekali — full ngobrol.
 class LanguageScreen extends StatefulWidget {
@@ -87,8 +86,6 @@ class _LanguageScreenState extends State<LanguageScreen> {
   String _liveText = '';
   RobotMood _mood = RobotMood.idle;
   bool _showSettings = false;
-  final StringBuffer _pendingSentence = StringBuffer();
-  bool _sentenceBusy = false;
 
   final List<ChatMessage> _history = [];
 
@@ -148,7 +145,6 @@ class _LanguageScreenState extends State<LanguageScreen> {
   void initState() {
     super.initState();
     _initSpeech();
-    _initTts();
   }
 
   Future<void> _initSpeech() async {
@@ -238,7 +234,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
         break;
       case 'Frasa Harian':
         modeInstr =
-            'Mode FRASA HARIAN: ajarkan 1 frasa berguna per giliran, '
+            'Mode FRASA HARIANA: ajarkan 1 frasa berguna per giliran, '
             'minta murid mengulang/menjawab pakai frasa itu.';
         break;
       case 'Kuis & Kosakata':
@@ -279,6 +275,7 @@ ATURAN MAIN (penting):
       _liveText = '';
       _mood = RobotMood.thinking;
     });
+
     try {
       await _tts.stop();
       await _player.stop();
@@ -308,21 +305,12 @@ ATURAN MAIN (penting):
             buf.write(t);
             assistantMsg.text = buf.toString();
             if (mounted) setState(() => _liveText = buf.toString());
-            _feedSentence(t);
           },
           onToolDone: (_) {},
           onUsage: (_) {},
         ),
       );
-      final answer = buf.toString().trim();
-      assistantMsg.text = answer;
-      if (mounted) setState(() => _liveText = answer);
-      // Sisa kalimat terakhir yang belum dibacakan per-stream.
-      final rest = _pendingSentence.toString().trim();
-      _pendingSentence.clear();
-      if (rest.isNotEmpty) {
-        await _speakSentence(rest);
-      }
+      if (mounted) setState(() => _liveText = buf.toString().trim());
     } catch (e) {
       widget.settings.addLog('Belajar Bahasa: $e');
       await widget.settings.save();
@@ -372,13 +360,6 @@ ATURAN MAIN (penting):
     return RobotMood.speaking;
   }
 
-  static String _edgeVoiceFor(String lang, bool isMale) {
-    final pair = _edgeVoiceByLang[lang];
-    if (pair == null)
-      return isMale ? 'en-US-ChristopherNeural' : 'en-US-AvaNeural';
-    return isMale ? pair.$2 : pair.$1;
-  }
-
   String _resolveVoiceId() {
     // 1) Voice ID custom dari Pengaturan (kalau diisi manual)
     final custom = widget.settings.s.tutorVoiceId.trim();
@@ -386,7 +367,7 @@ ATURAN MAIN (penting):
     // 2) Voice ID bawaan per bahasa (Jepang/Korea) kalau ada
     final langVoice = _elVoiceFor(_lang);
     if (langVoice.isNotEmpty) return langVoice;
-    // 3) Pilihan suara user — dipetakan dari nama Edge ke ElevenLabs
+    // 3) Pilihan suara user — dipetaka dari nama Edge ke ElevenLabs
     //    (jalur cadangan premium; nama voice ElevenLabs mirip).
     const elevenFallback = {
       'Cewek • Halus (Ava)': '21m00Tcm4TlvDq8ikWAM', // Rachel
@@ -399,192 +380,11 @@ ATURAN MAIN (penting):
     return elevenFallback[_tutorVoice] ?? '21m00Tcm4TlvDq8ikWAM';
   }
 
-  String _resolveEdgeVoiceId() {
-    final isMale = _tutorVoice.startsWith('Cowok');
-    // Bahasa non-Inggris: pakai voice neural bahasa tersebut.
-    if (_lang != 'Inggris') return _edgeVoiceFor(_lang, isMale);
-    // Inggris: pakai pilihan user (Ava/Aria/Emma/Christopher/dll).
-    return _edgeVoiceIds[_tutorVoice] ?? _edgeVoiceFor(_lang, isMale);
-  }
-
-  /// Kumpulkan teks streaming, bacakan begitu ada kalimat utuh
-  /// — persis GoPrep: suara mulai jalan sebelum AI selesai mikir.
-  void _feedSentence(String chunk) {
-    _pendingSentence.write(chunk);
-    final text = _pendingSentence.toString();
-    final match = RegExp(r'[^.!?]+[.!?]+\s*').firstMatch(text);
-    if (match == null) return;
-    final sentence = match.group(0)!.trim();
-    if (sentence.isEmpty) return;
-    _pendingSentence
-      ..clear()
-      ..write(text.substring(match.end));
-    unawaited(_speakSentence(sentence));
-  }
-
-  Future<void> _speakSentence(String sentence) async {
-    var clean = sentence
-        .replaceAll(RegExp(r'[*_`#>]'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (clean.isEmpty) return;
-    if (_sentenceBusy) {
-      // Antri sederhana: tunggu potongan sebelumnya selesai.
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-    }
-    _sentenceBusy = true;
-    try {
-      if (mounted) {
-        setState(() {
-          _speaking = true;
-          _mood = _moodFor(clean);
-        });
-      }
-      final voice = _resolveEdgeVoiceId();
-      final bytes = await edge.Communicate(text: clean, voice: voice).toBytes();
-      if (bytes.isNotEmpty) {
-        await _player.setReleaseMode(ReleaseMode.stop);
-        await _player.setPlaybackRate(1.0);
-        await _player.stop();
-        await _player.play(BytesSource(bytes));
-        await _player.onPlayerComplete.first;
-        return;
-      }
-      throw Exception('kosong');
-    } catch (_) {
-      // Cadangan: Google TTS -> ElevenLabs -> TTS HP (dipakai _speak penuh).
-      try {
-        await _speak(clean);
-      } catch (_) {
-        if (mounted) setState(() => _speaking = false);
-      }
-    } finally {
-      _sentenceBusy = false;
-      if (mounted) {
-        setState(() {
-          _speaking = false;
-          if (_mood == RobotMood.speaking) _mood = RobotMood.idle;
-        });
-      }
-    }
-  }
-
+  /// Hanya mengupdate mood, tidak memainkan audio
   Future<void> _speak(String text) async {
-    if (mounted) setState(() => _mood = _moodFor(text));
-    var clean = text
-        .replaceAll(RegExp(r'[*_`#>]'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    if (clean.length > 1200) clean = clean.substring(0, 1200);
-
-    if (mounted) setState(() => _speaking = true);
-
-    // 1) UTAMA GRATIS: Microsoft Edge TTS neural (tanpa API key/kredit,
-    //    suara manusia asli — cewek/cowok beneran per bahasa).
-    try {
-      final voice = _resolveEdgeVoiceId();
-      final bytes = await edge.Communicate(text: clean, voice: voice).toBytes();
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      await widget.workspace.importBytes('bahasa-$stamp.mp3', bytes);
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setPlaybackRate(1.0);
-      await _player.stop();
-      await _player.play(BytesSource(bytes));
-      return;
-    } catch (_) {
-      if (mounted) setState(() => _speaking = false);
-      // Lanjut ke cadangan Google TTS di bawah.
-    }
-
-    // 1b) Cadangan gratis: Google Translate TTS.
-    try {
-      final locale = _sttLocale(_lang);
-      final isMale = _tutorVoice.startsWith('Cowok');
-      final bytes = await FreeTtsService.speakChecked(clean, locale);
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      await widget.workspace.importBytes('bahasa-$stamp.mp3', bytes);
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setPlaybackRate(isMale ? 0.92 : 1.0);
-      await _player.stop();
-      await _player.play(BytesSource(bytes));
-      return;
-    } catch (_) {
-      if (mounted) setState(() => _speaking = false);
-      // Lanjut ke ElevenLabs / TTS HP di bawah.
-    }
-
-    // 2) OPSIONAL: ElevenLabs kalau API key terisi (kualitas premium).
-    final elKey = widget.settings.s.elevenLabsApiKey.trim();
-    if (elKey.isNotEmpty) {
-      final voiceId = _resolveVoiceId();
-      if (voiceId.isNotEmpty) {
-        try {
-          if (mounted) setState(() => _speaking = true);
-          final bytes = await ElevenLabsService.synthesize(
-            apiKey: elKey,
-            voiceId: voiceId,
-            text: clean,
-            modelId: widget.settings.s.elevenLabsModel,
-          );
-          final stamp = DateTime.now().millisecondsSinceEpoch;
-          await widget.workspace.importBytes('bahasa-$stamp.mp3', bytes);
-          await _player.stop();
-          await _player.play(BytesSource(bytes));
-          return;
-        } catch (_) {
-          if (mounted) setState(() => _speaking = false);
-        }
-      }
-    }
-
-    // 3) Cadangan terakhir: TTS bawaan HP.
-    try {
-      await _tts.setLanguage(_sttLocale(_lang));
-      await _tts.setSpeechRate(_tutorVoice.startsWith('Cowok') ? 0.42 : 0.5);
-    } catch (_) {}
-    await _tts.speak(clean);
-  }
-
-  Future<void> _toggleListen() async {
-    if (_busy) return;
-    if (_listening) {
-      await _stt.stop();
-      if (mounted) setState(() => _listening = false);
-      return;
-    }
-    if (!_sttReady) {
-      await _initSpeech();
-      if (!_sttReady) {
-        _toast('STT belum siap. Izinkan mikrofon dulu ya.');
-        return;
-      }
-    }
-    try {
-      await _tts.stop();
-      await _player.stop();
-    } catch (_) {}
     if (mounted) {
-      setState(() {
-        _speaking = false;
-        _liveText = '';
-        _mood = RobotMood.listening;
-      });
+      setState(() => _mood = _moodFor(text));
     }
-    await _stt.listen(
-      onResult: (SpeechRecognitionResult result) {
-        final words = result.recognizedWords.trim();
-        if (mounted) setState(() => _liveText = words);
-        if (result.finalResult && words.isNotEmpty) {
-          _ask(words);
-        }
-      },
-      listenFor: const Duration(seconds: 30),
-      pauseFor: const Duration(seconds: 4),
-      localeId: _sttLocale(_lang),
-      cancelOnError: false,
-      partialResults: true,
-    );
-    if (mounted) setState(() => _listening = true);
   }
 
   Future<void> _stopAll() async {
@@ -696,7 +496,10 @@ ATURAN MAIN (penting):
                     }),
                     const SizedBox(height: 16),
                     Text(
-                      'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai suara neural Microsoft Edge (GRATIS, tanpa API key/kredit) — ada cewek & cowok beneran per bahasa. Google TTS & ElevenLabs cuma cadangan.',
+                      'Suara kamu diubah jadi teks di HP (on-device). '
+                      'Jawaban AI dibacakan pakai suara neural Microsoft Edge (GRATIS, tanpa API key/kredit) — '
+                      'ada cewek & cowok beneran per bahasa. Google TTS & ElevenLabs cuma cadangan. '
+                      'Matikan suara diPengaturan jika hanya ingin baca teks.',
                       style: TextStyle(
                         fontSize: 11.5,
                         height: 1.5,
@@ -794,4 +597,396 @@ ATURAN MAIN (penting):
       ),
     );
   }
+}
+
+/// Mode Belajar Bahasa gaya GoPrep: tutor AI ngomong dua arah.
+///
+/// User ngomong (STT on-device), AI menjawab via AiService,
+// lalu tutor membacakan jawabannya pakai suara (ElevenLabs kalau
+// key terisi — diputar langsung + disimpan MP3, kalau tidak TTS HP).
+// Tidak ada ketik sama sekali — full ngobrol.
+class MicButton extends StatelessWidget {
+  final bool listening;
+  final bool speaking;
+  final bool busy;
+  final VoidCallback onTap;
+
+  const MicButton({
+    super.key,
+    required this.listening,
+    required this.speaking,
+    required this.busy,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = listening || speaking;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 1, end: active ? 1.1 : 1),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: Container(
+        width: 96,
+        height: 96,
+        decoration: BoxDecoration(
+          color: listening
+              ? scheme.error
+              : (speaking ? scheme.tertiary : scheme.primary),
+          shape: const CircleBorder(),
+          elevation: 4,
+          shadowColor: scheme.primary.withValues(alpha: 0.4),
+        ),
+        child: Icon(
+          speaking
+              ? Icons.volume_up_rounded
+              : listening
+              ? Icons.mic_rounded
+              : Icons.mic_none_rounded,
+          color: Colors.white,
+          size: 44,
+        ),
+      ),
+    );
+  }
+}
+
+class TypingDots extends StatefulWidget {
+  final Color? color;
+  final double size;
+
+  const TypingDots({super.key, this.color, this.size = 7});
+
+  @override
+  State<TypingDots> createState() => _TypingDotsState;
+}
+
+class _TypingDotsState extends widget<TypingDots>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 950),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _dot(int i, Color color) {
+    const window = 0.6;
+    final start = i * 0.2;
+    final v0 = _c.value;
+    final local = (v0 >= start && v0 <= start + window)
+        ? (v0 - start) / window
+        : 0.0;
+    final v = math.sin(math.pi * local);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: widget.size * 0.3),
+      child: Transform.translate(
+        offset: Offset(0, -widget.size * 0.85 * v),
+        child: Opacity(
+          opacity: 0.32 + 0.68 * v,
+          child: Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color ?? Theme.of(context).colorScheme.primary;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [for (var i = 0; i < 3; i++) _dot(i, color)],
+      ),
+    );
+  }
+}
+
+/// Ekspresi wajah robot tutor (dipakai tab Belajar Bahasa).
+enum RobotMood {
+  /// Diam / idle — senyum santai.
+  idle,
+
+  /// Sedang berpikir (AI streaming).
+  thinking,
+
+  /// Sedang mendengarkan user.
+  listening,
+
+  /// Sedang ngomong — mulut bergerak mengikuti ritme bicara.
+  speaking,
+
+  /// Kaget / wow (kata seru terdeteksi).
+  wow,
+
+  /// Senang / memuji.
+  happy,
+}
+
+/// Avatar robot dengan ekspresi wajah yang berubah mengikuti status.
+///
+/// Digambar pakai CustomPaint: kepala membulat, antena, mata & mulut
+/// berubah bentuk per mood. Saat [mood] == speaking, mulut beranimasi
+/// buka-tutup memakai animasi berulang.
+class RobotAvatar extends StatefulWidget {
+  final RobotMood mood;
+  final Color? color;
+  final double size;
+
+  const RobotAvatar({
+    super.key,
+    this.mood = RobotMood.idle,
+    this.color,
+    this.size = 120,
+  });
+
+  @override
+  State<RobotAvatar> createState() => _RobotAvatarState;
+}
+
+class _RobotAvatarState extends State<RobotAvatar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  );
+
+  @override
+  void didUpdateWidget(RobotAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.mood == RobotMood.speaking && !_c.isAnimating) {
+      _c.repeat(reverse: true);
+    } else if (widget.mood != RobotMood.speaking && _c.isAnimating) {
+      _c.stop();
+      _c.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color ?? Theme.of(context).colorScheme.primary;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => CustomPaint(
+        size: Size(widget.size, widget.size),
+        painter: _RobotPainter(
+          mood: widget.mood,
+          color: color,
+          mouthOpen: widget.mood == RobotMood.speaking ? _c.value : 0,
+          blink: widget.mood == RobotMood.thinking ? _c.value : 0,
+        ),
+      ),
+    );
+  }
+}
+
+class _RobotPainter extends CustomPainter {
+  final RobotMood mood;
+  final Color color;
+  final double mouthOpen; // 0..1 (animasi bicara)
+  final double blink; // 0..1 (kedipan mata saat berpikir)
+
+  _RobotPainter({
+    required this.mood,
+    required this.color,
+    required this.mouthOpen,
+    required this.blink,
+  });
+
+  @override
+  bool shouldRepaint(covariant _RobotPainter old) => false;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cx = w / 2;
+
+    final dark = Color.lerp(color, const Color(0xFF101418), 0.35)!;
+    final light = Color.lerp(color, Colors.white, 0.25)!;
+
+    // Bayangan lantai.
+    final shadowPaint = Paint()..color = Colors.black.withValues(alpha: 0.18);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(cx, h * 0.94),
+        width: w * 0.52,
+        height: h * 0.07,
+      ),
+      shadowPaint,
+    );
+
+    // Antena.
+    final stemPaint = Paint()
+      ..color = dark
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.045
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(cx, h * 0.30), Offset(cx, h * 0.16), stemPaint);
+    final bobbleColor = mood == RobotMood.speaking
+        ? Colors.greenAccent
+        : mood == RobotMood.listening
+        ? Colors.orangeAccent
+        : light;
+    canvas.drawCircle(
+      Offset(cx, h * 0.12),
+      w * 0.055,
+      Paint()..color = bobbleColor,
+    );
+
+    // Kepala (kotak membulat).
+    final headRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.16, h * 0.28, w * 0.68, h * 0.56),
+      Radius.circular(w * 0.16),
+    );
+    final headPaint = Paint()..color = color;
+    canvas.drawRRect(headRect, headPaint);
+    // Kilau atas.
+    final gloss = Paint()..color = Colors.white.withValues(alpha: 0.22);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.22, h * 0.33, w * 0.56, h * 0.14),
+        Radius.circular(w * 0.07),
+      ),
+      gloss,
+    );
+
+    // Telinga / ear-muffs.
+    final earPaint = Paint()..color = dark;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.08, h * 0.48, w * 0.09, h * 0.18),
+        Radius.circular(w * 0.04),
+      ),
+      earPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.83, h * 0.48, w * 0.09, h * 0.18),
+        Radius.circular(w * 0.04),
+      ),
+      earPaint,
+    );
+
+    // Layar wajah.
+    final faceRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.24, h * 0.37, w * 0.52, h * 0.38),
+      Radius.circular(w * 0.10),
+    );
+    canvas.drawRRect(faceRect, Paint()..color = const Color(0xFF101418));
+
+    final eyeY = h * 0.52;
+    final eyeL = Offset(w * 0.40, eyeY);
+    final eyeR = Offset(w * 0.60, eyeY);
+    final eyePaint = Paint()
+      ..color = mood == RobotMood.wow
+          ? Colors.amberAccent
+          : const Color(0xFF7CF2FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.035
+      ..strokeCap = StrokeCap.round;
+
+    void drawEye(Offset c) {
+      switch (mood) {
+        case RobotMood.happy:
+          // Mata bahagia: busur ke atas (∩)
+          final p = Path()
+            ..moveTo(c.dx - w * 0.045, c.dy + h * 0.01)
+            ..quadraticBezierTo(
+              c.dx,
+              c.dy - h * 0.055,
+              c.dx + w * 0.045,
+              c.dy + h * 0.01,
+            );
+          canvas.drawPath(p, eyePaint);
+          break;
+        case RobotMood.thinking:
+          // Mata menyipit bolak-balik (kedip perlahan)
+          final open = 1 - (blink * 0.7);
+          final ry = h * 0.028 * open + 0.002;
+          canvas.drawOval(
+            Rect.fromCenter(center: c, width: w * 0.07, height: ry * 2),
+            Paint()..color = eyePaint.color,
+          );
+          break;
+        case RobotMood.wow:
+          canvas.drawCircle(c, w * 0.032, Paint()..color = eyePaint.color);
+          break;
+        case RobotMood.listening:
+          // Mata fokus: titik agak besar dengan kilau
+          canvas.drawCircle(c, w * 0.034, Paint()..color = eyePaint.color);
+          canvas.drawCircle(
+            Offset(c.dx - w * 0.01, c.dy - h * 0.012),
+            w * 0.01,
+            Paint()..color = Colors.white,
+          );
+          break;
+        default:
+          // Idle / speaking: mata bulat lembut
+          canvas.drawCircle(c, w * 0.028, Paint()..color = eyePaint.color);
+          canvas.drawCircle(
+            Offset(c.dx - w * 0.008, c.dy - h * 0.01),
+            w * 0.008,
+            Paint()..color = Colors.white,
+          );
+          break;
+      }
+    }
+
+    drawEye(eyeL);
+    drawEye(eyeR);
+
+    // Alis untuk mood wow / thinking.
+    if (mood == RobotMood.wow || mood == RobotMood.thinking) {
+      final browPaint = Paint()
+        ..color = eyePaint.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.022
+        ..strokeCap = StrokeCap.round;
+      final dy = mood == RobotMood.wow ? eyeY - h * 0.075 : eyeY - h * 0.06;
+      for (final ex in [eyeL.dx, eyeR.dx]) {
+        final p = Path()
+          ..moveTo(ex - w * 0.04, dy)
+          ..lineTo(ex + w * 0.04, dy - h * 0.008);
+        canvas.drawPath(p, browPaint);
+      }
+    }
+
+    // Mulot.
+    final mouthY = h * 0.66;
+    final mouthPaint = Paint()
+      ..color = const Color(0xFF7CF2FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.032
+      ..strokeCap = StrokeCap.round;
+    switch (mood) {
+      case RobotMood.speaking:
+        // Buka-tutup mengikuti animasi bicara.
+        final openH = (0.012 + mouthOpen * 0.035) * h;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, mouthY),
+            width: w * 0.16,
+            height: openH * 2,
+          ),
+          Paint()..color = mouthPaint.color,
+        );
 }
