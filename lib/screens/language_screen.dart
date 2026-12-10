@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:edge_tts/edge_tts.dart' as edge;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -48,24 +49,35 @@ class _LanguageScreenState extends State<LanguageScreen> {
   String _lang = 'Inggris';
   String _level = 'Pemula (A2)';
   String _modeName = 'Tutor Ngobrol';
-  String _tutorVoice = 'Cewek • Halus (Rachel)';
+  String _tutorVoice = 'Cewek • Halus (Ava)';
 
   static const _voiceOptions = [
-    'Cewek • Halus (Rachel)',
-    'Cewek • Lembut (Bella)',
-    'Cewek • Ceria (Elli)',
-    'Cowok • Ganteng (Adam)',
-    'Cowok • Tenang (Josh)',
-    'Cowok • Berwibawa (Antoni)',
+    'Cewek • Halus (Ava)',
+    'Cewek • Lembut (Aria)',
+    'Cewek • Ceria (Emma)',
+    'Cowok • Ganteng (Christopher)',
+    'Cowok • Tenang (Davis)',
+    'Cowok • Berwibawa (Tony)',
   ];
 
-  static const _voiceIds = {
-    'Cewek • Halus (Rachel)': '21m00Tcm4TlvDq8ikWAM',
-    'Cewek • Lembut (Bella)': 'EXAVITQu4vr4xnSDxMaL',
-    'Cewek • Ceria (Elli)': 'MF3mGyEYCl7XYWbV9V6O',
-    'Cowok • Ganteng (Adam)': 'pNInz6obpgDQGcFmaJgB',
-    'Cowok • Tenang (Josh)': 'TxGEqnHWrfWFTeGW9XjX',
-    'Cowok • Berwibawa (Antoni)': 'ErXwobaYiN019PkySvjV',
+  // Voice ID Microsoft Edge TTS (natural neural, gratis, tanpa API key).
+  static const _edgeVoiceIds = {
+    'Cewek • Halus (Ava)': 'en-US-AvaNeural',
+    'Cewek • Lembut (Aria)': 'en-US-AriaNeural',
+    'Cewek • Ceria (Emma)': 'en-US-EmmaNeural',
+    'Cowok • Ganteng (Christopher)': 'en-US-ChristopherNeural',
+    'Cowok • Tenang (Davis)': 'en-US-DavisNeural',
+    'Cowok • Berwibawa (Tony)': 'en-US-TonyNeural',
+  };
+
+  static const _edgeVoiceByLang = {
+    'Jepang': ('ja-JP-NanamiNeural', 'ja-JP-KeitaNeural'),
+    'Korea': ('ko-KR-SunHiNeural', 'ko-KR-InJoonNeural'),
+    'Arab': ('ar-EG-SalmaNeural', 'ar-EG-NaaraNeural'),
+    'Mandarin': ('zh-CN-XiaoxiaoNeural', 'zh-CN-YunxiNeural'),
+    'Prancis': ('fr-FR-DeniseNeural', 'fr-FR-HenriNeural'),
+    'Belanda': ('nl-NL-FennaNeural', 'nl-NL-MaartenNeural'),
+    'Inggris': ('en-US-AvaNeural', 'en-US-ChristopherNeural'),
   };
 
   bool _busy = false;
@@ -353,6 +365,13 @@ ATURAN MAIN (penting):
     return RobotMood.speaking;
   }
 
+  static String _edgeVoiceFor(String lang, bool isMale) {
+    final pair = _edgeVoiceByLang[lang];
+    if (pair == null)
+      return isMale ? 'en-US-ChristopherNeural' : 'en-US-AvaNeural';
+    return isMale ? pair.$2 : pair.$1;
+  }
+
   String _resolveVoiceId() {
     // 1) Voice ID custom dari Pengaturan (kalau diisi manual)
     final custom = widget.settings.s.tutorVoiceId.trim();
@@ -362,6 +381,14 @@ ATURAN MAIN (penting):
     if (langVoice.isNotEmpty) return langVoice;
     // 3) Pilihan suara user (cewek halus / cowok ganteng / dll)
     return _voiceIds[_tutorVoice] ?? '21m00Tcm4TlvDq8ikWAM';
+  }
+
+  String _resolveEdgeVoiceId() {
+    final isMale = _tutorVoice.startsWith('Cowok');
+    // Bahasa non-Inggris: pakai voice neural bahasa tersebut.
+    if (_lang != 'Inggris') return _edgeVoiceFor(_lang, isMale);
+    // Inggris: pakai pilihan user (Ava/Aria/Emma/Christopher/dll).
+    return _edgeVoiceIds[_tutorVoice] ?? _edgeVoiceFor(_lang, isMale);
   }
 
   Future<void> _speak(String text) async {
@@ -374,8 +401,24 @@ ATURAN MAIN (penting):
 
     if (mounted) setState(() => _speaking = true);
 
-    // 1) GRATIS: Google Translate TTS (tanpa API key, tanpa kredit).
-    //    Cewek = suara natural; Cowok = rate diperlambat (kesan lebih dalam).
+    // 1) UTAMA GRATIS: Microsoft Edge TTS neural (tanpa API key/kredit,
+    //    suara manusia asli — cewek/cowok beneran per bahasa).
+    try {
+      final voice = _resolveEdgeVoiceId();
+      final bytes = await edge.Communicate(text: clean, voice: voice).toBytes();
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      await widget.workspace.importBytes('bahasa-$stamp.mp3', bytes);
+      await _player.setReleaseMode(ReleaseMode.stop);
+      await _player.setPlaybackRate(1.0);
+      await _player.stop();
+      await _player.play(BytesSource(bytes));
+      return;
+    } catch (_) {
+      if (mounted) setState(() => _speaking = false);
+      // Lanjut ke cadangan Google TTS di bawah.
+    }
+
+    // 1b) Cadangan gratis: Google Translate TTS.
     try {
       final locale = _sttLocale(_lang);
       final isMale = _tutorVoice.startsWith('Cowok');
@@ -389,7 +432,7 @@ ATURAN MAIN (penting):
       return;
     } catch (_) {
       if (mounted) setState(() => _speaking = false);
-      // Lanjut ke cadangan di bawah.
+      // Lanjut ke ElevenLabs / TTS HP di bawah.
     }
 
     // 2) OPSIONAL: ElevenLabs kalau API key terisi (kualitas premium).
@@ -587,7 +630,7 @@ ATURAN MAIN (penting):
           _chipGroup(_tutorVoice, _voiceOptions, (v) {
             _tutorVoice = v;
             final s = widget.settings.s;
-            s.tutorVoiceId = _voiceIds[v] ?? '';
+            s.tutorVoiceId = _edgeVoiceIds[v] ?? '';
             widget.settings.save();
           }),
           const SizedBox(height: 22),
@@ -715,7 +758,7 @@ ATURAN MAIN (penting):
           ],
           const SizedBox(height: 10),
           Text(
-            'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai Google TTS GRATIS (tanpa API key/kredit) — cewek natural, cowok diperlambat sedikit biar lebih dalam. ElevenLabs di tab 402XXX cuma cadangan premium kalau key terisi.',
+            'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai suara neural Microsoft Edge (GRATIS, tanpa API key/kredit) — ada cewek & cowok beneran per bahasa. Google TTS & ElevenLabs cuma cadangan.',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.5,
