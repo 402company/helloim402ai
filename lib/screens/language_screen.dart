@@ -53,6 +53,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
   bool _speaking = false;
   bool _sttReady = false;
   String _liveText = '';
+  RobotMood _mood = RobotMood.idle;
 
   final List<ChatMessage> _history = [];
 
@@ -147,14 +148,39 @@ class _LanguageScreenState extends State<LanguageScreen> {
     try {
       await _tts.setSpeechRate(0.5);
       await _tts.setPitch(1.0);
+      _player.onPlayerComplete.listen((_) {
+        if (mounted) {
+          setState(() {
+            _speaking = false;
+            _mood = RobotMood.idle;
+          });
+        }
+      });
       _tts.setStartHandler(() {
-        if (mounted) setState(() => _speaking = true);
+        if (mounted) {
+          setState(() {
+            _speaking = true;
+            if (_mood == RobotMood.idle || _mood == RobotMood.thinking) {
+              _mood = RobotMood.speaking;
+            }
+          });
+        }
       });
       _tts.setCompletionHandler(() {
-        if (mounted) setState(() => _speaking = false);
+        if (mounted) {
+          setState(() {
+            _speaking = false;
+            _mood = RobotMood.idle;
+          });
+        }
       });
       _tts.setErrorHandler((_) {
-        if (mounted) setState(() => _speaking = false);
+        if (mounted) {
+          setState(() {
+            _speaking = false;
+            _mood = RobotMood.idle;
+          });
+        }
       });
     } catch (_) {}
   }
@@ -216,6 +242,7 @@ ATURAN MAIN (penting):
     setState(() {
       _busy = true;
       _liveText = '';
+      _mood = RobotMood.thinking;
     });
     try {
       await _tts.stop();
@@ -265,11 +292,49 @@ ATURAN MAIN (penting):
       try {
         client.close();
       } catch (_) {}
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (!_speaking) _mood = RobotMood.idle;
+        });
+      }
     }
   }
 
+  RobotMood _moodFor(String text) {
+    final t = text.toLowerCase();
+    const wowWords = [
+      'wow',
+      'amazing',
+      'incredible',
+      'hebat',
+      'keren',
+      'luar biasa',
+      'fantastis',
+      'awesome',
+      'great job',
+      'bagus sekali',
+      'pintar',
+    ];
+    const happyWords = [
+      'selamat',
+      'senang',
+      'congratulations',
+      'well done',
+      'betul',
+      'benar',
+      'tepat',
+      'good job',
+      'yay',
+      'yeay',
+    ];
+    if (wowWords.any(t.contains)) return RobotMood.wow;
+    if (happyWords.any(t.contains)) return RobotMood.happy;
+    return RobotMood.speaking;
+  }
+
   Future<void> _speak(String text) async {
+    if (mounted) setState(() => _mood = _moodFor(text));
     var clean = text
         .replaceAll(RegExp(r'[*_`#>]'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
@@ -329,6 +394,7 @@ ATURAN MAIN (penting):
       setState(() {
         _speaking = false;
         _liveText = '';
+        _mood = RobotMood.listening;
       });
     }
     await _stt.listen(
@@ -469,6 +535,8 @@ ATURAN MAIN (penting):
           Center(
             child: Column(
               children: [
+                RobotAvatar(mood: _mood, color: scheme.primary, size: 132),
+                const SizedBox(height: 10),
                 if (_liveText.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 14),
