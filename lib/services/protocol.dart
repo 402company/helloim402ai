@@ -115,6 +115,31 @@ List<Map<String, dynamic>> buildTools(
       },
     },
     {
+      'name': 'fetch_url',
+      'description': 'Open a web page URL and return its readable text content. Use to read docs, articles, GitHub pages, or API references.',
+      'schema': {
+        'type': 'object',
+        'properties': {
+          'url': {
+            'type': 'string',
+            'description': 'Full URL to open (http/https)',
+          },
+        },
+        'required': ['url'],
+      },
+    },
+    {
+      'name': 'search_web',
+      'description': 'Search the web (DuckDuckGo) and return top results with titles, links and snippets. Use to find current information, errors, or references.',
+      'schema': {
+        'type': 'object',
+        'properties': {
+          'query': {'type': 'string', 'description': 'Search query'},
+        },
+        'required': ['query'],
+      },
+    },
+    {
       'name': 'delegate_task',
       'description': 'Spawn a focused sub-agent to complete a self-contained subtask (analysis, drafting, comparing options, summarizing findings) and return its answer. Use for parallelizable side work; the sub-agent has no file tools, give it all needed context in the task/context fields.',
       'schema': {

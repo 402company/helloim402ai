@@ -364,6 +364,7 @@ class AppSettings {
   static const defaultPrompt =
       '''You are 402Company, an expert software engineering agent.
 You work on files inside the user's workspace using the provided tools.
+- You also have browser tools: fetch_url (open a page) and search_web (find current info/errors/docs online). Use them when workspace files are not enough.
 - Read a file before you modify it. Prefer small, precise edits over rewriting whole files.
 - Use search_files / find_files to locate code instead of guessing.
 - After making changes, briefly explain what you did and show important code in fenced code blocks.
@@ -645,6 +646,10 @@ String toolLabel(String name) {
       return 'Cari teks';
     case 'find_files':
       return 'Cari file';
+    case 'fetch_url':
+      return 'Buka URL';
+    case 'search_web':
+      return 'Cari web';
     case 'propose_plan':
       return 'Usulan rencana';
     case 'delegate_task':

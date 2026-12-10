@@ -23,6 +23,8 @@ dependencies:
   # Semua fitur: notifikasi selesai, export ZIP paket kreator
   flutter_local_notifications: ^18.0.1
   archive: ^3.6.1
+  # Browser AI: buka URL + cari web langsung (tanpa server MCP)
+  html: ^0.15.7
 
 dev_dependencies:
   flutter_test:

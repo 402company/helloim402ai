@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/models.dart';
 import '../services/ai_service.dart';
+import '../services/browser_service.dart';
 import '../services/diff.dart';
 import '../services/notification_service.dart';
 import '../services/protocol.dart';
@@ -271,6 +272,8 @@ class ChatController extends ChangeNotifier {
               p.name == 'read_file' ||
               p.name == 'search_files' ||
               p.name == 'find_files' ||
+              p.name == 'fetch_url' ||
+              p.name == 'search_web' ||
               p.name == 'delegate_task';
           // Pekerja paralel ringan: semua tool baca dijalankan sekaligus,
           // sisanya (tulis/edit/hapus/rencana) tetap berurutan + approval.
@@ -364,6 +367,8 @@ class ChatController extends ChangeNotifier {
         name == 'read_file' ||
         name == 'search_files' ||
         name == 'find_files' ||
+        name == 'fetch_url' ||
+        name == 'search_web' ||
         name == 'delegate_task';
 
     final msg = ChatMessage.toolResult(
@@ -562,6 +567,10 @@ class ChatController extends ChangeNotifier {
         return hits.join('\n');
       case 'delegate_task':
         return await _delegateTask(args);
+      case 'fetch_url':
+        return await BrowserService().fetchUrl('${args['url'] ?? ''}');
+      case 'search_web':
+        return await BrowserService().searchWeb('${args['query'] ?? ''}');
       case 'find_files':
         final pattern = '${args['pattern'] ?? ''}';
         final hits = await workspace.find(pattern);
