@@ -12,6 +12,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/models.dart';
 import '../services/ai_service.dart';
 import '../services/elevenlabs_service.dart';
+import '../services/free_tts_service.dart';
 import '../services/protocol.dart';
 import '../services/settings_store.dart';
 import '../services/workspace_service.dart';
@@ -369,8 +370,29 @@ ATURAN MAIN (penting):
         .replaceAll(RegExp(r'[*_`#>]'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    if (clean.length > 700) clean = clean.substring(0, 700);
+    if (clean.length > 1200) clean = clean.substring(0, 1200);
 
+    if (mounted) setState(() => _speaking = true);
+
+    // 1) GRATIS: Google Translate TTS (tanpa API key, tanpa kredit).
+    //    Cewek = suara natural; Cowok = rate diperlambat (kesan lebih dalam).
+    try {
+      final locale = _sttLocale(_lang);
+      final isMale = _tutorVoice.startsWith('Cowok');
+      final bytes = await FreeTtsService.speakChecked(clean, locale);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      await widget.workspace.importBytes('bahasa-$stamp.mp3', bytes);
+      await _player.setReleaseMode(ReleaseMode.stop);
+      await _player.setPlaybackRate(isMale ? 0.92 : 1.0);
+      await _player.stop();
+      await _player.play(BytesSource(bytes));
+      return;
+    } catch (_) {
+      if (mounted) setState(() => _speaking = false);
+      // Lanjut ke cadangan di bawah.
+    }
+
+    // 2) OPSIONAL: ElevenLabs kalau API key terisi (kualitas premium).
     final elKey = widget.settings.s.elevenLabsApiKey.trim();
     if (elKey.isNotEmpty) {
       final voiceId = _resolveVoiceId();
@@ -387,15 +409,17 @@ ATURAN MAIN (penting):
           await widget.workspace.importBytes('bahasa-$stamp.mp3', bytes);
           await _player.stop();
           await _player.play(BytesSource(bytes));
-          return; // sudah bunyi via ElevenLabs, tidak perlu TTS HP
+          return;
         } catch (_) {
           if (mounted) setState(() => _speaking = false);
-          // Jatuh ke TTS HP di bawah.
         }
       }
     }
+
+    // 3) Cadangan terakhir: TTS bawaan HP.
     try {
       await _tts.setLanguage(_sttLocale(_lang));
+      await _tts.setSpeechRate(_tutorVoice.startsWith('Cowok') ? 0.42 : 0.5);
     } catch (_) {}
     await _tts.speak(clean);
   }
@@ -691,7 +715,7 @@ ATURAN MAIN (penting):
           ],
           const SizedBox(height: 10),
           Text(
-            'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai TTS HP; kalau ElevenLabs API key terisi di tab 402XXX, MP3 suaranya juga disimpan ke Workspace.',
+            'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai Google TTS GRATIS (tanpa API key/kredit) — cewek natural, cowok diperlambat sedikit biar lebih dalam. ElevenLabs di tab 402XXX cuma cadangan premium kalau key terisi.',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.5,
