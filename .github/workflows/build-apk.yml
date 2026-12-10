@@ -43,7 +43,7 @@ jobs:
           # debug/profile, jadi release build WAJIB deklarasi sendiri (tanpa ini
           # semua koneksi socket ditolak: "Operation not permitted, errno = 1").
           # usesCleartextTraffic: izinkan HTTP polos ke localhost/LAN (9router lokal).
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
           # Ikon launcher custom "402" (semua densitas), ganti ikon default Flutter.
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do cp "launcher_icons/mipmap-$d/ic_launcher.png" "android/app/src/main/res/mipmap-$d/ic_launcher.png"; done
           # flutter_local_notifications butuh core library desugaring di app.

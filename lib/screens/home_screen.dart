@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/session_store.dart';
 import '../services/settings_store.dart';
 import '../services/workspace_service.dart';
+import 'language_screen.dart';
 import 'chat_screen.dart';
 import 'creator_screen.dart';
 import 'sessions_screen.dart';
@@ -41,6 +42,10 @@ class _HomeScreenState extends State<HomeScreen> {
             workspace: widget.workspace,
           ),
           CreatorScreen(workspace: widget.workspace, settings: widget.settings),
+          LanguageScreen(
+            settings: widget.settings,
+            workspace: widget.workspace,
+          ),
           WorkspaceScreen(workspace: widget.workspace),
           SessionsScreen(
             sessions: widget.sessions,
@@ -63,6 +68,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.movie_outlined),
             selectedIcon: Icon(Icons.movie_rounded),
             label: '402XXX',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.record_voice_over_outlined),
+            selectedIcon: Icon(Icons.record_voice_over_rounded),
+            label: 'Belajar',
           ),
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),

@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 
+import '../services/elevenlabs_service.dart';
 import '../services/settings_store.dart';
 import '../services/workspace_service.dart';
 import '../widgets/anim.dart';
@@ -549,36 +550,17 @@ class _CreatorScreenState extends State<CreatorScreen> {
     _persistEl();
     setState(() => _generatingVoice = true);
     try {
-      final resp = await http
-          .post(
-            Uri.parse('https://api.elevenlabs.io/v1/text-to-speech/$voiceId'),
-            headers: {
-              'xi-api-key': key,
-              'Content-Type': 'application/json',
-              'Accept': 'audio/mpeg',
-            },
-            body: jsonEncode({
-              'model_id': _elModel,
-              'text': text,
-              'voice_settings': {'stability': 0.5, 'similarity_boost': 0.75},
-            }),
-          )
-          .timeout(const Duration(seconds: 120));
-      if (resp.statusCode != 200) {
-        final snippet = resp.body.length > 220
-            ? resp.body.substring(0, 220)
-            : resp.body;
-        _toast('ElevenLabs gagal (${resp.statusCode}): $snippet');
-        return;
-      }
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      final rel = await widget.workspace.importBytes(
-        'voice-$stamp.mp3',
-        resp.bodyBytes,
+      final bytes = await ElevenLabsService.synthesize(
+        apiKey: key,
+        voiceId: voiceId,
+        text: text,
+        modelId: _elModel,
       );
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final rel = await widget.workspace.importBytes('voice-$stamp.mp3', bytes);
       if (!mounted) return;
       setState(() {
-        _lastAudio = resp.bodyBytes;
+        _lastAudio = bytes;
         _lastAudioRel = rel;
       });
       _toast('MP3 narasi jadi: $rel (tab Workspace)');

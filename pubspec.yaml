@@ -25,6 +25,8 @@ dependencies:
   archive: ^3.6.1
   # Browser AI: buka URL + cari web langsung (tanpa server MCP)
   html: ^0.15.7
+  # Belajar Bahasa: ngomong ke AI (STT on-device) — tutor bales pakai suara
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:
