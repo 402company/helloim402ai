@@ -388,6 +388,7 @@ You work on files inside the user's workspace using the provided tools.
   String elevenLabsApiKey;
   String elevenLabsVoiceId;
   String elevenLabsModel;
+  String tutorVoiceId;
   List<ProviderProfile> profiles;
   int activeProfile;
   String fallbackModel;
@@ -420,6 +421,7 @@ You work on files inside the user's workspace using the provided tools.
     this.elevenLabsApiKey = '',
     this.elevenLabsVoiceId = '21m00Tcm4TlvDq8ikWAM',
     this.elevenLabsModel = 'eleven_multilingual_v2',
+    this.tutorVoiceId = '',
     List<ProviderProfile>? profiles,
     this.activeProfile = -1,
     this.fallbackModel = '',
@@ -541,6 +543,7 @@ You work on files inside the user's workspace using the provided tools.
     'elevenLabsApiKey': elevenLabsApiKey,
     'elevenLabsVoiceId': elevenLabsVoiceId,
     'elevenLabsModel': elevenLabsModel,
+    'tutorVoiceId': tutorVoiceId,
     'profiles': profiles.map((e) => e.toJson()).toList(),
     'activeProfile': activeProfile,
     'fallbackModel': fallbackModel,
@@ -576,6 +579,7 @@ You work on files inside the user's workspace using the provided tools.
         j['elevenLabsVoiceId'] as String? ?? '21m00Tcm4TlvDq8ikWAM',
     elevenLabsModel:
         j['elevenLabsModel'] as String? ?? 'eleven_multilingual_v2',
+    tutorVoiceId: j['tutorVoiceId'] as String? ?? '',
     profiles: (j['profiles'] as List?)
         ?.whereType<Map<String, dynamic>>()
         .map(ProviderProfile.fromJson)

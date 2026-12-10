@@ -47,6 +47,25 @@ class _LanguageScreenState extends State<LanguageScreen> {
   String _lang = 'Inggris';
   String _level = 'Pemula (A2)';
   String _modeName = 'Tutor Ngobrol';
+  String _tutorVoice = 'Cewek • Halus (Rachel)';
+
+  static const _voiceOptions = [
+    'Cewek • Halus (Rachel)',
+    'Cewek • Lembut (Bella)',
+    'Cewek • Ceria (Elli)',
+    'Cowok • Ganteng (Adam)',
+    'Cowok • Tenang (Josh)',
+    'Cowok • Berwibawa (Antoni)',
+  ];
+
+  static const _voiceIds = {
+    'Cewek • Halus (Rachel)': '21m00Tcm4TlvDq8ikWAM',
+    'Cewek • Lembut (Bella)': 'EXAVITQu4vr4xnSDxMaL',
+    'Cewek • Ceria (Elli)': 'MF3mGyEYCl7XYWbV9V6O',
+    'Cowok • Ganteng (Adam)': 'pNInz6obpgDQGcFmaJgB',
+    'Cowok • Tenang (Josh)': 'TxGEqnHWrfWFTeGW9XjX',
+    'Cowok • Berwibawa (Antoni)': 'ErXwobaYiN019PkySvjV',
+  };
 
   bool _busy = false;
   bool _listening = false;
@@ -333,6 +352,17 @@ ATURAN MAIN (penting):
     return RobotMood.speaking;
   }
 
+  String _resolveVoiceId() {
+    // 1) Voice ID custom dari Pengaturan (kalau diisi manual)
+    final custom = widget.settings.s.tutorVoiceId.trim();
+    if (custom.isNotEmpty) return custom;
+    // 2) Voice ID bawaan per bahasa (Jepang/Korea) kalau ada
+    final langVoice = _elVoiceFor(_lang);
+    if (langVoice.isNotEmpty) return langVoice;
+    // 3) Pilihan suara user (cewek halus / cowok ganteng / dll)
+    return _voiceIds[_tutorVoice] ?? '21m00Tcm4TlvDq8ikWAM';
+  }
+
   Future<void> _speak(String text) async {
     if (mounted) setState(() => _mood = _moodFor(text));
     var clean = text
@@ -343,9 +373,7 @@ ATURAN MAIN (penting):
 
     final elKey = widget.settings.s.elevenLabsApiKey.trim();
     if (elKey.isNotEmpty) {
-      final voiceId = _elVoiceFor(_lang).isNotEmpty
-          ? _elVoiceFor(_lang)
-          : widget.settings.s.elevenLabsVoiceId.trim();
+      final voiceId = _resolveVoiceId();
       if (voiceId.isNotEmpty) {
         try {
           if (mounted) setState(() => _speaking = true);
@@ -531,6 +559,13 @@ ATURAN MAIN (penting):
                   'cth: percakapan di kafe, interview kerja, jalan-jalan...',
             ),
           ),
+          _sectionTitle('Suara Tutor'),
+          _chipGroup(_tutorVoice, _voiceOptions, (v) {
+            _tutorVoice = v;
+            final s = widget.settings.s;
+            s.tutorVoiceId = _voiceIds[v] ?? '';
+            widget.settings.save();
+          }),
           const SizedBox(height: 22),
           Center(
             child: Column(
