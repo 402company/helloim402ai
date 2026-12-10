@@ -23,6 +23,13 @@ class AppTheme {
           seedColor: seedColor,
           brightness: brightness,
         ).copyWith(
+          primary: seedColor,
+          onPrimary: Colors.white,
+          primaryContainer: seedColor.withValues(alpha: 0.22),
+          onPrimaryContainer: brightness == Brightness.dark
+              ? Colors.white
+              : seedColor,
+          tertiary: seedColor,
           surface: surface,
           // surfaceContainer* dipakai kartu/bubble; samakan dengan warna kartu.
           surfaceContainer: card,
@@ -91,7 +98,7 @@ class AppTheme {
         ),
         labelTextStyle: WidgetStatePropertyAll(
           TextStyle(
-            fontSize: 12,
+            fontSize: 10.5,
             fontWeight: FontWeight.w500,
             color: scheme.onSurfaceVariant,
           ),

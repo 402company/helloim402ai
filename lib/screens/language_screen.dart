@@ -86,6 +86,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
   bool _sttReady = false;
   String _liveText = '';
   RobotMood _mood = RobotMood.idle;
+  bool _showSettings = false;
+  final StringBuffer _pendingSentence = StringBuffer();
+  bool _sentenceBusy = false;
 
   final List<ChatMessage> _history = [];
 
@@ -305,6 +308,7 @@ ATURAN MAIN (penting):
             buf.write(t);
             assistantMsg.text = buf.toString();
             if (mounted) setState(() => _liveText = buf.toString());
+            _feedSentence(t);
           },
           onToolDone: (_) {},
           onUsage: (_) {},
@@ -313,8 +317,11 @@ ATURAN MAIN (penting):
       final answer = buf.toString().trim();
       assistantMsg.text = answer;
       if (mounted) setState(() => _liveText = answer);
-      if (answer.isNotEmpty) {
-        await _speak(answer);
+      // Sisa kalimat terakhir yang belum dibacakan per-stream.
+      final rest = _pendingSentence.toString().trim();
+      _pendingSentence.clear();
+      if (rest.isNotEmpty) {
+        await _speakSentence(rest);
       }
     } catch (e) {
       widget.settings.addLog('Belajar Bahasa: $e');
@@ -398,6 +405,68 @@ ATURAN MAIN (penting):
     if (_lang != 'Inggris') return _edgeVoiceFor(_lang, isMale);
     // Inggris: pakai pilihan user (Ava/Aria/Emma/Christopher/dll).
     return _edgeVoiceIds[_tutorVoice] ?? _edgeVoiceFor(_lang, isMale);
+  }
+
+  /// Kumpulkan teks streaming, bacakan begitu ada kalimat utuh
+  /// — persis GoPrep: suara mulai jalan sebelum AI selesai mikir.
+  void _feedSentence(String chunk) {
+    _pendingSentence.write(chunk);
+    final text = _pendingSentence.toString();
+    final match = RegExp(r'[^.!?]+[.!?]+\s*').firstMatch(text);
+    if (match == null) return;
+    final sentence = match.group(0)!.trim();
+    if (sentence.isEmpty) return;
+    _pendingSentence
+      ..clear()
+      ..write(text.substring(match.end));
+    unawaited(_speakSentence(sentence));
+  }
+
+  Future<void> _speakSentence(String sentence) async {
+    var clean = sentence
+        .replaceAll(RegExp(r'[*_`#>]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (clean.isEmpty) return;
+    if (_sentenceBusy) {
+      // Antri sederhana: tunggu potongan sebelumnya selesai.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    _sentenceBusy = true;
+    try {
+      if (mounted) {
+        setState(() {
+          _speaking = true;
+          _mood = _moodFor(clean);
+        });
+      }
+      final voice = _resolveEdgeVoiceId();
+      final bytes = await edge.Communicate(text: clean, voice: voice).toBytes();
+      if (bytes.isNotEmpty) {
+        await _player.setReleaseMode(ReleaseMode.stop);
+        await _player.setPlaybackRate(1.0);
+        await _player.stop();
+        await _player.play(BytesSource(bytes));
+        await _player.onPlayerComplete.first;
+        return;
+      }
+      throw Exception('kosong');
+    } catch (_) {
+      // Cadangan: Google TTS -> ElevenLabs -> TTS HP (dipakai _speak penuh).
+      try {
+        await _speak(clean);
+      } catch (_) {
+        if (mounted) setState(() => _speaking = false);
+      }
+    } finally {
+      _sentenceBusy = false;
+      if (mounted) {
+        setState(() {
+          _speaking = false;
+          if (_mood == RobotMood.speaking) _mood = RobotMood.idle;
+        });
+      }
+    }
   }
 
   Future<void> _speak(String text) async {
@@ -576,205 +645,152 @@ ATURAN MAIN (penting):
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final statusText = _speaking
+        ? 'Tutor sedang ngomong…'
+        : _listening
+        ? 'Mendengarkan… ngomong sekarang'
+        : _busy
+        ? 'AI sedang berpikir…'
+        : 'Ketuk mic, lalu ngomong';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Belajar Bahasa', style: TextStyle(fontSize: 16)),
+        actions: [
+          IconButton(
+            tooltip: 'Pengaturan belajar',
+            icon: Icon(
+              _showSettings ? Icons.close_rounded : Icons.tune_rounded,
+            ),
+            onPressed: () => setState(() => _showSettings = !_showSettings),
+          ),
+        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: [
-          SlideFadeIn(
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary,
-                    Color.lerp(scheme.primary, scheme.tertiary, 0.45) ??
-                        scheme.primary,
-                  ],
-                ),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.record_voice_over_rounded,
-                    color: Colors.white,
-                    size: 32,
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Ngobrol sama tutor, nggak pakai ngetik. Kamu ngomong → AI bales pakai suara → lanjut lagi.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        height: 1.45,
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (_showSettings)
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  children: [
+                    _sectionTitle('Bahasa yang Dipelajari'),
+                    _chipGroup(_lang, _langs, (v) => _lang = v),
+                    _sectionTitle('Level Kamu'),
+                    _chipGroup(_level, _levels, (v) => _level = v),
+                    _sectionTitle('Mode Latihan'),
+                    _chipGroup(_modeName, _modeNames, (v) => _modeName = v),
+                    _sectionTitle('Topik (opsional)'),
+                    TextField(
+                      controller: _topic,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        hintText: 'cth: percakapan di kafe, interview kerja, jalan-jalan...',
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _sectionTitle('Bahasa yang Dipelajari'),
-          _chipGroup(_lang, _langs, (v) => _lang = v),
-          _sectionTitle('Level Kamu'),
-          _chipGroup(_level, _levels, (v) => _level = v),
-          _sectionTitle('Mode Latihan'),
-          _chipGroup(_modeName, _modeNames, (v) => _modeName = v),
-          _sectionTitle('Topik (opsional)'),
-          TextField(
-            controller: _topic,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText:
-                  'cth: percakapan di kafe, interview kerja, jalan-jalan...',
-            ),
-          ),
-          _sectionTitle('Suara Tutor'),
-          _chipGroup(_tutorVoice, _voiceOptions, (v) {
-            _tutorVoice = v;
-            final s = widget.settings.s;
-            s.tutorVoiceId = _edgeVoiceIds[v] ?? '';
-            widget.settings.save();
-          }),
-          const SizedBox(height: 22),
-          Center(
-            child: Column(
-              children: [
-                RobotAvatar(mood: _mood, color: scheme.primary, size: 132),
-                const SizedBox(height: 10),
-                if (_liveText.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Text(
-                      _liveText,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 16, height: 1.5),
+                    _sectionTitle('Suara Tutor'),
+                    _chipGroup(_tutorVoice, _voiceOptions, (v) {
+                      _tutorVoice = v;
+                      final s = widget.settings.s;
+                      s.tutorVoiceId = _edgeVoiceIds[v] ?? '';
+                      widget.settings.save();
+                    }),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai suara neural Microsoft Edge (GRATIS, tanpa API key/kredit) — ada cewek & cowok beneran per bahasa. Google TTS & ElevenLabs cuma cadangan.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: scheme.outline,
+                      ),
                     ),
-                  ),
-                Pulse(
-                  duration: const Duration(milliseconds: 700),
-                  minOpacity: _listening || _speaking ? 0.55 : 1,
-                  child: Material(
-                    color: _listening
-                        ? scheme.error
-                        : (_speaking ? scheme.tertiary : scheme.primary),
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: _busy ? null : _toggleListen,
-                      child: SizedBox(
-                        width: 92,
-                        height: 92,
-                        child: Icon(
-                          _speaking
-                              ? Icons.volume_up_rounded
-                              : _listening
-                              ? Icons.mic_rounded
-                              : Icons.mic_none_rounded,
-                          color: Colors.white,
-                          size: 42,
+                    const SizedBox(height: 20),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _showSettings = false),
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text('Selesai — Mulai Ngobrol'),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                  child: Column(
+                    children: [
+                      RobotAvatar(
+                        mood: _mood,
+                        color: scheme.primary,
+                        size: 150,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        statusText,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _speaking
-                      ? 'Tutor sedang ngomong…'
-                      : _listening
-                      ? 'Mendengarkan… ngomong sekarang'
-                      : _busy
-                      ? 'AI sedang berpikir…'
-                      : 'Ketuk mic, lalu ngomong',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _stopAll,
-                      icon: const Icon(Icons.stop_rounded, size: 16),
-                      label: const Text('Stop'),
-                    ),
-                    TextButton.icon(
-                      onPressed: _liveText.isEmpty
-                          ? null
-                          : () => _speak(_liveText),
-                      icon: const Icon(Icons.replay_rounded, size: 16),
-                      label: const Text('Ulang suara'),
-                    ),
-                    TextButton.icon(
-                      onPressed: _liveText.isEmpty
-                          ? null
-                          : () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: _liveText),
-                              );
-                              _toast('Teks disalin');
-                            },
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('Salin'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (_history.isNotEmpty) ...[
-            _sectionTitle('Riwayat Obrolan'),
-            for (final m in _history.reversed.take(12))
-              if (m.role == 'user' || m.role == 'assistant')
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        m.role == 'user'
-                            ? Icons.person_rounded
-                            : Icons.smart_toy_rounded,
-                        size: 16,
-                        color: m.role == 'user'
-                            ? scheme.primary
-                            : scheme.tertiary,
-                      ),
-                      const SizedBox(width: 8),
+                      const SizedBox(height: 12),
                       Expanded(
-                        child: Text(
-                          m.text,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.45,
-                            color: scheme.onSurfaceVariant,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            child: Text(
+                              _liveText.isEmpty
+                                  ? 'Halo! Aku tutor bahasamu.\nKetuk mic di bawah lalu ngomong ya.'
+                                  : _liveText,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 19,
+                                height: 1.55,
+                              ),
+                            ),
                           ),
                         ),
+                      ),
+                      MicButton(
+                        listening: _listening,
+                        speaking: _speaking,
+                        busy: _busy,
+                        onTap: _toggleListen,
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TextButton.icon(
+                            onPressed: _stopAll,
+                            icon: const Icon(Icons.stop_rounded, size: 16),
+                            label: const Text('Stop'),
+                          ),
+                          TextButton.icon(
+                            onPressed: _liveText.isEmpty
+                                ? null
+                                : () => _speak(_liveText),
+                            icon: const Icon(Icons.replay_rounded, size: 16),
+                            label: const Text('Ulang suara'),
+                          ),
+                          TextButton.icon(
+                            onPressed: _liveText.isEmpty
+                                ? null
+                                : () async {
+                                    await Clipboard.setData(
+                                      ClipboardData(text: _liveText),
+                                    );
+                                    _toast('Teks disalin');
+                                  },
+                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            label: const Text('Salin'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
+              ),
           ],
-          const SizedBox(height: 10),
-          Text(
-            'Suara kamu diubah jadi teks di HP (on-device). Jawaban AI dibacakan pakai suara neural Microsoft Edge (GRATIS, tanpa API key/kredit) — ada cewek & cowok beneran per bahasa. Google TTS & ElevenLabs cuma cadangan.',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.5,
-              color: scheme.outline,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

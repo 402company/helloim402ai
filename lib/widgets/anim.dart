@@ -127,7 +127,65 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Tiga titik memantul — indikator "AI sedang berpikir".
+/// Tombol mic besar ala GoPrep: membesar saat mendengar/berbicara,
+/// ikon berubah volume_up pas tutor ngomong.
+class MicButton extends StatelessWidget {
+  final bool listening;
+  final bool speaking;
+  final bool busy;
+  final VoidCallback onTap;
+
+  const MicButton({
+    super.key,
+    required this.listening,
+    required this.speaking,
+    required this.busy,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = listening || speaking;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 1, end: active ? 1.1 : 1),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: Pulse(
+        duration: const Duration(milliseconds: 700),
+        minOpacity: active ? 0.6 : 1,
+        child: Material(
+          color: listening
+              ? scheme.error
+              : (speaking ? scheme.tertiary : scheme.primary),
+          shape: const CircleBorder(),
+          elevation: 4,
+          shadowColor: scheme.primary.withValues(alpha: 0.4),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: busy ? null : onTap,
+            child: SizedBox(
+              width: 96,
+              height: 96,
+              child: Icon(
+                speaking
+                    ? Icons.volume_up_rounded
+                    : listening
+                    ? Icons.mic_rounded
+                    : Icons.mic_none_rounded,
+                color: Colors.white,
+                size: 44,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class TypingDots extends StatefulWidget {
   final Color? color;
   final double size;

@@ -77,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),
             selectedIcon: Icon(Icons.folder_rounded),
-            label: 'Workspace',
+            label: 'File',
           ),
           NavigationDestination(
             icon: Icon(Icons.history_rounded),
@@ -86,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),
             selectedIcon: Icon(Icons.settings_rounded),
-            label: 'Pengaturan',
+            label: 'Atur',
           ),
         ],
       ),

@@ -588,13 +588,11 @@ class ChatScreenState extends State<ChatScreen> {
     if (messages.isEmpty) {
       return _emptyState();
     }
-    final showTyping = ctrl.running && _waitingForReply(messages);
     return ListView.builder(
       controller: _scrollCtrl,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      itemCount: messages.length + (showTyping ? 1 : 0),
+      itemCount: messages.length,
       itemBuilder: (context, i) {
-        if (i >= messages.length) return _typingRow();
         final m = messages[i];
         var isLast = false;
         if (m.role == 'assistant') {
@@ -618,44 +616,6 @@ class ChatScreenState extends State<ChatScreen> {
           ),
         );
       },
-    );
-  }
-
-  /// true kalau belum ada jawaban yang keluar (baru kirim / lagi nunggu token).
-  bool _waitingForReply(List<ChatMessage> messages) {
-    final last = messages.last;
-    return !(last.role == 'assistant' && last.text.isNotEmpty);
-  }
-
-  Widget _typingRow() {
-    final scheme = Theme.of(context).colorScheme;
-    return SlideFadeIn(
-      offset: 8,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TypingDots(color: scheme.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'AI sedang berpikir…',
-                    style: TextStyle(fontSize: 12.5, color: scheme.outline),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -790,17 +750,24 @@ class ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
                 Positioned(
-                  top: -7,
-                  right: -7,
-                  child: Material(
-                    color: Theme.of(context).colorScheme.error,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => setState(() => _pendingImages.remove(img)),
-                      child: const Padding(
-                        padding: EdgeInsets.all(3),
-                        child: Icon(Icons.close, size: 13, color: Colors.white),
+                  top: -8,
+                  right: -8,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _pendingImages.remove(img)),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.error,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.close,
+                        size: 13,
+                        color: Colors.white,
                       ),
                     ),
                   ),
