@@ -34,6 +34,8 @@ class CreatorScreen extends StatefulWidget {
   State<CreatorScreen> createState() => _CreatorScreenState();
 }
 
+enum _CaptionTrack { auto, indonesian, english }
+
 class _CreatorScreenState extends State<CreatorScreen> {
   final _idea = TextEditingController();
   final _character = TextEditingController();
@@ -47,6 +49,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
   AudioPlayer? _player;
   FlutterTts? _tts;
   final _transcript = TextEditingController();
+  final _ytLink = TextEditingController();
   String _tab = 'studio';
   bool _transcribing = false;
   bool _generatingImage = false;
@@ -94,6 +97,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
     'Prompt Gambar per Scene',
     'Voiceover + Subtitle SRT',
     'Judul, Hook, Caption & Hashtag',
+    'Analisis Link → Alur Cerita Animasi',
     'Character Bible',
     'Prompt Thumbnail',
     'Kalender Konten 7/30 Hari',
@@ -157,6 +161,186 @@ class _CreatorScreenState extends State<CreatorScreen> {
       _toast('Transkrip disimpan ke workspace.');
     } catch (e) {
       _toast('Gagal menyimpan: $e');
+    }
+  }
+
+  String? _parseVideoId(String raw) {
+    final url = raw.trim();
+    if (url.isEmpty) return null;
+    final patterns = [
+      RegExp(r'youtu\.be/([\w-]{11})'),
+      RegExp(r'[?&]v=([\w-]{11})'),
+      RegExp(r'/shorts/([\w-]{11})'),
+      RegExp(r'/live/([\w-]{11})'),
+      RegExp(r'/embed/([\w-]{11})'),
+      RegExp(r'^\s*([\w-]{11})\s*$'),
+    ];
+    for (final re in patterns) {
+      final m = re.firstMatch(url);
+      if (m != null) return m.group(1);
+    }
+    return null;
+  }
+
+  Future<List<(String, String)>> _fetchCaptionTracks(String videoId) async {
+    final pageUrl = 'https://www.youtube.com/watch?v=$videoId';
+    final pageResp = await http
+        .get(
+          Uri.parse(pageUrl),
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36',
+            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+    if (pageResp.statusCode != 200) {
+      throw Exception(
+        'Gagal membuka halaman YouTube (HTTP ${pageResp.statusCode})',
+      );
+    }
+    final html = pageResp.body;
+    final tracks = <(String, String)>[];
+    final seen = <String>{};
+    for (final m in RegExp(
+      r'"baseUrl":\s*"(https://[^"]+)"[^}]*?"languageCode":\s*"([^"]+)"',
+    ).allMatches(html)) {
+      var base = m.group(1)!;
+      final lang = m.group(2)!;
+      base = base.replaceAll(r'\/', '/').replaceAll('&amp;', '&');
+      final key = '$lang|$base';
+      if (seen.add(key)) tracks.add((base, lang));
+    }
+    // Cadangan: pola languageCode dulu lalu baseUrl.
+    if (tracks.isEmpty) {
+      for (final m in RegExp(
+        r'"languageCode":\s*"([^"]+)"[^}]*?"baseUrl":\s*"(https://[^"]+)"',
+      ).allMatches(html)) {
+        final lang = m.group(1)!;
+        var base = m.group(2)!;
+        base = base.replaceAll(r'\/', '/').replaceAll('&amp;', '&');
+        final key = '$lang|$base';
+        if (seen.add(key)) tracks.add((base, lang));
+      }
+    }
+    return tracks;
+  }
+
+  Future<String> _fetchSubtitles(String videoId, _CaptionTrack prefer) async {
+    final tracks = await _fetchCaptionTracks(videoId);
+    if (tracks.isEmpty) {
+      throw Exception(
+        'Video ini tidak punya subtitle teks (caption). '
+        'Coba video lain, atau pakai tombol Transkrip Video/Audio di bawah.',
+      );
+    }
+    String pickLang() {
+      bool isId(String l) => l.toLowerCase().startsWith('id');
+      bool isEn(String l) => l.toLowerCase().startsWith('en');
+      switch (prefer) {
+        case _CaptionTrack.indonesian:
+          for (final t in tracks) {
+            if (isId(t.$2)) return t.$2;
+          }
+          break;
+        case _CaptionTrack.english:
+          for (final t in tracks) {
+            if (isEn(t.$2)) return t.$2;
+          }
+          break;
+        case _CaptionTrack.auto:
+          for (final t in tracks) {
+            if (isId(t.$2)) return t.$2;
+          }
+          for (final t in tracks) {
+            if (isEn(t.$2)) return t.$2;
+          }
+          break;
+      }
+      return tracks.first.$2;
+    }
+
+    final lang = pickLang();
+    final track = tracks.firstWhere((t) => t.$2 == lang);
+    final sep = track.$1.contains('?') ? '&' : '?';
+    final url = '${track.$1}${sep}fmt=json3';
+    final resp = await http
+        .get(Uri.parse(url))
+        .timeout(const Duration(seconds: 30));
+    if (resp.statusCode != 200) {
+      throw Exception('Gagal ambil subtitle (HTTP ${resp.statusCode})');
+    }
+    final decoded = jsonDecode(resp.body);
+    final events = decoded is Map ? decoded['events'] : null;
+    final buf = StringBuffer();
+    if (events is List) {
+      for (final e in events) {
+        if (e is! Map) continue;
+        final segs = e['segs'];
+        if (segs is! List) continue;
+        final line = segs
+            .whereType<Map>()
+            .map((s) => '${s['utf8'] ?? ''}')
+            .join()
+            .replaceAll('\n', ' ')
+            .trim();
+        if (line.isEmpty) continue;
+        if (buf.isNotEmpty) buf.write(' ');
+        buf.write(line);
+      }
+    }
+    var text = buf.toString().trim();
+    if (text.isEmpty) {
+      // Fallback XML3 (timedtext lama).
+      final xmlResp = await http
+          .get(Uri.parse('${track.$1}${sep}fmt=srv3'))
+          .timeout(const Duration(seconds: 30));
+      if (xmlResp.statusCode == 200) {
+        final parts = RegExp(
+          r'<p[^>]*>(.*?)</p>',
+          dotAll: true,
+        ).allMatches(xmlResp.body).map((m) => m.group(1)!.trim()).toList();
+        text = parts.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      }
+    }
+    if (text.isEmpty) {
+      throw Exception(
+        'Subtitle kosong. Coba track bahasa lain atau video lain.',
+      );
+    }
+    return text;
+  }
+
+  /// Tempel link YouTube → ambil subtitle/transkrip videonya,
+  /// lalu AI bedah polanya dan bikin alur cerita animasi yang sama persis
+  /// strukturnya (cerita baru, pola sama).
+  Future<void> _analyzeLink() async {
+    final raw = _ytLink.text.trim();
+    final videoId = _parseVideoId(raw);
+    if (videoId == null) {
+      _toast('Link YouTube tidak valid. Tempel link video/shorts yang benar.');
+      return;
+    }
+    if (_transcribing) return;
+    setState(() => _transcribing = true);
+    try {
+      final text = await _fetchSubtitles(videoId, _CaptionTrack.auto);
+      _transcript.text = text;
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      await widget.workspace.write(
+        'kreator/transkrip-yt-$videoId-$stamp.txt',
+        'Sumber: https://www.youtube.com/watch?v=$videoId\n\n$text',
+      );
+      if (!mounted) return;
+      setState(() => _mode = 'Analisis Link → Alur Cerita Animasi');
+      _toast(
+        'Transkrip YouTube jadi (${text.length} karakter). '
+        'Prompt analisis disalin — tempel ke chat.',
+      );
+      await Clipboard.setData(ClipboardData(text: _buildPrompt()));
+    } catch (e) {
+      _toast('Ambil transkrip YouTube gagal: $e');
+    } finally {
+      if (mounted) setState(() => _transcribing = false);
     }
   }
 
@@ -442,6 +626,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
     _character.dispose();
     _narration.dispose();
     _transcript.dispose();
+    _ytLink.dispose();
     _elKey.dispose();
     _elVoice.dispose();
     final p = _player;
@@ -477,7 +662,8 @@ Negative prompt universal (tulis di setiap prompt): blurry, low quality, deforme
         ? ''
         : '\nCHARACTER BIBLE (pakai persis, jangan diubah):\n${_bibleText.trim()}\n';
     final clipExtra =
-        (_mode.startsWith('Clipper') && _transcript.text.trim().isNotEmpty)
+        ((_mode.startsWith('Clipper') || _mode.startsWith('Analisis Link')) &&
+            _transcript.text.trim().isNotEmpty)
         ? '\n\nTRANSKRIP:\n${_transcript.text.trim()}'
         : '';
 
@@ -607,6 +793,28 @@ TUGAS: Analisis performa konten saya (tanya data views/like/komentar per video k
 2. Hook lemah yang harus dihindari (dari data).
 3. 10 ide video lanjutan berdasarkan pola pemenang.
 4. Skor hook untuk judul yang saya usulkan (kalau ada).
+''';
+        break;
+      case 'Analisis Link → Alur Cerita Animasi':
+        body =
+            '''
+TUGAS: Bedah video ini lalu buat ALUR CERITA ANIMASI BARU yang strukturnya SAMA PERSIS.
+Saya kasih link/transkrip videonya di bawah. Jangan menyalin isi ceritanya — tiru POLANYA.
+
+1. BEDAH POLA (singkat, per bagian):
+- Hook pembuka: kalimat/formatnya, kenapa nempel dalam 3 detik pertama
+- Struktur per scene: jumlah scene, fungsi tiap scene (setup/konflik/twist/penutup), durasi relatif tiap bagian
+- Ritme: kapan lucu/penasaran/emosional, pola kalimat yang dipakai (kalimat pendek? punchline? pertanyaan retorika?)
+- Penutup & CTA: closing + ajakan follow/komentar
+
+2. CERITA ANIMASI BARU DENGAN POLA YANG SAMA PERSIS:
+- Tema BARU: ${idea.isEmpty ? '(tanya saya dulu tema barunya, jangan pakai tema video aslinya)' : idea}
+- Gaya visual: $_style, genre: $_genre, durasi ±$dur detik, $sceneCount scene
+- Script tabel per scene (sama formatnya seperti video aslinya): Scene | Durasi | Visual | Dialog/VO | SFX
+- Prompt video per scene (Bahasa Inggris, siap paste) + dialog Bahasa Indonesia
+- Judul + caption + hashtag
+
+ATURAN KEKAL: karakter, nama, tempat, dan peristiwa HARUS BARU. Yang ditiru hanya struktur, ritme, dan tekniknya.
 ''';
         break;
       case 'Clipper — Cari Momen Viral':
@@ -1147,6 +1355,35 @@ MULAI DARI SEKARANG. Kalau ada bagian yang kurang jelas, tanya saya dulu sebelum
             'Alur clipper: transkrip video panjang (otomatis pakai Whisper, atau tempel manual) → AI cari momen viral per timestamp → ubah jadi script clip 30-60 detik.',
             style: TextStyle(color: Colors.white, fontSize: 13, height: 1.45),
           ),
+        ),
+        _sectionTitle('Tempel Link YouTube → Analisis → Alur Cerita Baru'),
+        TextField(
+          controller: _ytLink,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.link_rounded),
+            hintText: 'https://youtube.com/watch?v=... atau /shorts/...',
+          ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: _transcribing ? null : _analyzeLink,
+          icon: _transcribing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.auto_awesome_rounded, size: 18),
+          label: Text(
+            _transcribing
+                ? 'Mengambil transkrip...'
+                : 'Analisis Link & Salin Prompt',
+          ),
+        ),
+        Text(
+          'App ambil subtitle/transkrip videonya otomatis, lalu prompt analisis disalin — tempel ke chat dan AI bikin alur cerita baru dengan struktur yang sama persis.',
+          style: TextStyle(fontSize: 11.5, height: 1.45, color: scheme.outline),
         ),
         _sectionTitle('Transkrip (video/podcast/stream)'),
         TextField(
