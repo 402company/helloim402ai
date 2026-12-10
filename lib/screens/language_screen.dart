@@ -379,8 +379,17 @@ ATURAN MAIN (penting):
     // 2) Voice ID bawaan per bahasa (Jepang/Korea) kalau ada
     final langVoice = _elVoiceFor(_lang);
     if (langVoice.isNotEmpty) return langVoice;
-    // 3) Pilihan suara user (cewek halus / cowok ganteng / dll)
-    return _voiceIds[_tutorVoice] ?? '21m00Tcm4TlvDq8ikWAM';
+    // 3) Pilihan suara user — dipetakan dari nama Edge ke ElevenLabs
+    //    (jalur cadangan premium; nama voice ElevenLabs mirip).
+    const elevenFallback = {
+      'Cewek • Halus (Ava)': '21m00Tcm4TlvDq8ikWAM', // Rachel
+      'Cewek • Lembut (Aria)': 'EXAVITQu4vr4xnSDxMaL', // Bella
+      'Cewek • Ceria (Emma)': 'MF3mGyEYCl7XYWbV9V6O', // Elli
+      'Cowok • Ganteng (Christopher)': 'pNInz6obpgDQGcFmaJgB', // Adam
+      'Cowok • Tenang (Davis)': 'TxGEqnHWrfWFTeGW9XjX', // Josh
+      'Cowok • Berwibawa (Tony)': 'ErXwobaYiN019PkySvjV', // Antoni
+    };
+    return elevenFallback[_tutorVoice] ?? '21m00Tcm4TlvDq8ikWAM';
   }
 
   String _resolveEdgeVoiceId() {
