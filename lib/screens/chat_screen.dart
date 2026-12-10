@@ -453,8 +453,7 @@ class ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
-          if (_pendingImages.isNotEmpty || _pendingFiles.isNotEmpty)
-            _attachmentBar(ctrl),
+          _statusBar(ctrl),
           _contextBar(ctrl),
           Expanded(child: _messageList(ctrl)),
           _composer(ctrl),
@@ -463,64 +462,54 @@ class ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _attachmentBar(ChatController ctrl) {
+  /// Status kerja AI gaya OpenCode: "● Bekerja" tepat di atas kotak pesan.
+  /// Muncul hanya saat AI berjalan / menunggu persetujuan, dengan animasi.
+  Widget _statusBar(ChatController ctrl) {
+    final scheme = Theme.of(context).colorScheme;
+    final waitingApproval = ctrl.session.messages.any(
+      (m) => m.role == 'tool' && m.toolStatus == 'pending',
+    );
+    final active = ctrl.running || waitingApproval;
+    if (!active) return const SizedBox.shrink();
+    final label = waitingApproval ? 'Menunggu persetujuanmu…' : 'Bekerja';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
       child: Row(
         children: [
-          for (final img in _pendingImages)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.memory(
-                      base64Decode(img.data),
-                      width: 52,
-                      height: 52,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: Icon(Icons.image),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: -6,
-                    right: -6,
-                    child: IconButton(
-                      iconSize: 16,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 22,
-                        minHeight: 22,
-                      ),
-                      icon: const Icon(
-                        Icons.cancel_rounded,
-                        color: Colors.redAccent,
-                      ),
-                      onPressed: () =>
-                          setState(() => _pendingImages.remove(img)),
-                    ),
-                  ),
-                ],
+          Pulse(
+            duration: const Duration(milliseconds: 900),
+            minOpacity: 0.35,
+            child: Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: waitingApproval ? Colors.orange : Colors.greenAccent,
+                shape: BoxShape.circle,
               ),
             ),
-          for (final f in _pendingFiles)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Chip(
-                avatar: const Icon(Icons.description_rounded, size: 16),
-                label: Text(
-                  f.path,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onDeleted: () => setState(() => _pendingFiles.remove(f)),
-              ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
             ),
+          ),
+          const SizedBox(width: 8),
+          TypingDots(color: scheme.primary, size: 5),
+          const Spacer(),
+          TextButton.icon(
+            onPressed: ctrl.stop,
+            icon: const Icon(Icons.stop_rounded, size: 14),
+            label: const Text('Berhenti', style: TextStyle(fontSize: 12)),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: scheme.error,
+            ),
+          ),
         ],
       ),
     );
@@ -772,6 +761,73 @@ class ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// Pratinjau lampiran DI DALAM kotak composer (nempel di atas keyboard),
+  /// gaya OpenCode — bukan bar terpisah di atas layar chat.
+  Widget _composerAttachments() {
+    if (_pendingImages.isEmpty && _pendingFiles.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final img in _pendingImages)
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    base64Decode(img.data),
+                    width: 54,
+                    height: 54,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 54,
+                      height: 54,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
+                      child: const Icon(Icons.image_not_supported_outlined),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: -7,
+                  right: -7,
+                  child: Material(
+                    color: Theme.of(context).colorScheme.error,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => setState(() => _pendingImages.remove(img)),
+                      child: const Padding(
+                        padding: EdgeInsets.all(3),
+                        child: Icon(Icons.close, size: 13, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          for (final f in _pendingFiles)
+            Chip(
+              avatar: const Icon(Icons.description_rounded, size: 16),
+              label: Text(
+                f.path,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+              onDeleted: () => setState(() => _pendingFiles.remove(f)),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _composer(ChatController ctrl) {
     final running = ctrl.running;
     final scheme = Theme.of(context).colorScheme;
@@ -786,66 +842,97 @@ class ChatScreenState extends State<ChatScreen> {
           ),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
       child: SafeArea(
         top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'Lampiran',
-              style: IconButton.styleFrom(
-                backgroundColor: scheme.surfaceContainerHighest,
-                foregroundColor: scheme.onSurfaceVariant,
-              ),
-              icon: const Icon(Icons.add_rounded, size: 22),
-              onPressed: running ? null : _showAttachSheet,
-            ),
-            Expanded(
-              child: TextField(
-                controller: _textCtrl,
-                minLines: 1,
-                maxLines: 6,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Tulis pesan untuk AI...',
+            _composerAttachments(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: 'Lampiran',
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    foregroundColor: scheme.onSurfaceVariant,
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 22),
+                  onPressed: running ? null : _showAttachSheet,
                 ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            const SizedBox(width: 6),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutBack,
-              transitionBuilder: (child, anim) => ScaleTransition(
-                scale: anim,
-                child: FadeTransition(opacity: anim, child: child),
-              ),
-              child: running
-                  ? IconButton(
-                      key: const ValueKey('stop'),
-                      tooltip: 'Berhenti',
-                      style: IconButton.styleFrom(
-                        backgroundColor: scheme.errorContainer,
-                        foregroundColor: scheme.onErrorContainer,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _textCtrl,
+                    minLines: 1,
+                    maxLines: 6,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      hintText: 'Tulis pesan untuk AI...',
+                      filled: true,
+                      fillColor: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.55,
                       ),
-                      icon: const Icon(Icons.stop_rounded, size: 20),
-                      onPressed: ctrl.stop,
-                    )
-                  : IconButton(
-                      key: const ValueKey('send'),
-                      tooltip: 'Kirim',
-                      style: IconButton.styleFrom(
-                        backgroundColor: hasText
-                            ? scheme.primary
-                            : scheme.surfaceContainerHighest,
-                        foregroundColor: hasText
-                            ? scheme.onPrimary
-                            : scheme.outline,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: BorderSide.none,
                       ),
-                      icon: const Icon(Icons.send_rounded, size: 20),
-                      onPressed: _submit,
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: BorderSide(
+                          color: scheme.primary,
+                          width: 1.4,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
                     ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutBack,
+                  transitionBuilder: (child, anim) => ScaleTransition(
+                    scale: anim,
+                    child: FadeTransition(opacity: anim, child: child),
+                  ),
+                  child: running
+                      ? IconButton(
+                          key: const ValueKey('stop'),
+                          tooltip: 'Berhenti',
+                          style: IconButton.styleFrom(
+                            backgroundColor: scheme.errorContainer,
+                            foregroundColor: scheme.onErrorContainer,
+                          ),
+                          icon: const Icon(Icons.stop_rounded, size: 20),
+                          onPressed: ctrl.stop,
+                        )
+                      : IconButton(
+                          key: const ValueKey('send'),
+                          tooltip: 'Kirim',
+                          style: IconButton.styleFrom(
+                            backgroundColor: hasText
+                                ? scheme.primary
+                                : scheme.surfaceContainerHighest,
+                            foregroundColor: hasText
+                                ? scheme.onPrimary
+                                : scheme.outline,
+                          ),
+                          icon: const Icon(Icons.send_rounded, size: 20),
+                          onPressed: _submit,
+                        ),
+                ),
+              ],
             ),
           ],
         ),
