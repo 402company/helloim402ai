@@ -477,17 +477,12 @@ class ChatScreenState extends State<ChatScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
       child: Row(
         children: [
-          Pulse(
-            duration: const Duration(milliseconds: 900),
-            minOpacity: 0.35,
-            child: Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(
-                color: waitingApproval ? Colors.orange : Colors.greenAccent,
-                shape: BoxShape.circle,
-              ),
-            ),
+          Icon(
+            waitingApproval
+                ? Icons.hourglass_top_rounded
+                : Icons.autorenew_rounded,
+            size: 17,
+            color: waitingApproval ? Colors.orange : Colors.greenAccent,
           ),
           const SizedBox(width: 8),
           Text(
