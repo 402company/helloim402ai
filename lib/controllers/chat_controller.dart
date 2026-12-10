@@ -46,7 +46,9 @@ class ChatController extends ChangeNotifier {
 
   List<ChatMessage> get messages => session.messages;
 
-  bool get includePlan => settings.s.planMode && !session.planApproved;
+  // Tanpa Batasan: jangan paksa propose_plan — user yang pegang kendali.
+  bool get includePlan =>
+      !settings.s.unrestricted && settings.s.planMode && !session.planApproved;
 
   @override
   void notifyListeners() {
@@ -319,6 +321,12 @@ class ChatController extends ChangeNotifier {
   }
 
   String _systemPrompt() {
+    // Tanpa Batasan ON: HANYA system prompt milik user, tanpa tambahan
+    // blok apa pun dari app (workspace/memory/plan). Toggle ini yang
+    // dulu rusak karena tempelan di bawahnya tetap jalan.
+    if (settings.s.unrestricted) {
+      return settings.s.effectiveSystemPrompt;
+    }
     final buf = StringBuffer(settings.s.effectiveSystemPrompt);
     buf.writeln();
     buf.writeln();
